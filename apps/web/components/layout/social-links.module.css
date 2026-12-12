@@ -145,3 +145,10 @@
   .links[data-variant="hero"] .icon { width: 18px; height: 18px; }
   .links[data-variant="hero"] .copy strong { font-size: .74rem; }
 }
+
+/* Hero: Telegram on its own row, the other channels in three equal columns. */
+.links[data-variant="hero"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: min(100%, 360px); }
+.links[data-variant="hero"] .link { justify-content: center; border-color: var(--line); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.links[data-variant="hero"] .link[data-platform="telegram"] { grid-column: 1 / -1; justify-content: flex-start; border-color: transparent; }
+.links[data-variant="hero"] .link[data-platform="telegram"] .arrow { margin-inline-start: auto; }
+.links[data-variant="hero"] .link[data-platform="telegram"] .icon { background: #10283a1f; }

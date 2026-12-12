@@ -641,7 +641,7 @@
     inset: 0;
     display: grid;
     place-items: center;
-    opacity: .4;
+    opacity: .28;
     pointer-events: none;
     -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 40%, transparent 100%);
     mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 40%, transparent 100%);
@@ -654,4 +654,30 @@
   .heroButton, .secondaryLink, .agentHeroButton { min-block-size: 38px; padding-inline: 12px; gap: 6px; font-size: .8rem; }
   .heroLaunchLink { display: none; }
   .launches { padding-top: 22px; }
+}
+
+/* Hero buttons: one tidy block, the AI entry point marked with a sparkle and an MCP tag. */
+.heroButton > span, .agentHeroButton > span { min-inline-size: 0; }
+.heroButton svg, .agentHeroButton svg { flex: none; }
+.agentHeroButton > svg { color: var(--lime); }
+.mcpTag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lime) 16%, transparent);
+  color: var(--lime);
+  font: 700 .66rem/1.4 var(--mono);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  flex: none;
+}
+.heroArt { opacity: .8; }
+@media (max-width: 760px) {
+  .heroActions { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; }
+  .heroActions > a { inline-size: 100%; justify-content: center; }
+  .agentHeroButton { gap: 6px; padding-inline: 8px; }
+  .mcpTag { padding: 1px 6px; font-size: .6rem; }
+  .heroArt { opacity: .28; }
+}
+@media (max-width: 380px) {
+  .agentHeroButton .mcpTag { display: none; }
 }

@@ -319,7 +319,7 @@ export function ProjectCard({ project, rank, hot, weekly, monthlyWinner, heading
           {monthlyWinner && <span className={rankStyles.monthlyMark} title={t("Most votes among projects launched this month")}>
             <TrophyIcon size={14} weight="fill" aria-hidden /><bdi dir="ltr">#1</bdi><small>{t("Top this month")}</small>
           </span>}
-          <CardRank votes={current.votes} rank={rank} hot={hot && !monthlyWinner} weekly={weekly} />
+          <span className={styles.cardLevel}><CardRank votes={current.votes} rank={rank} hot={hot && !monthlyWinner} weekly={weekly} /></span>
         </div>
         {project.tags.length > 0 && <Tags tags={project.tags} projectHref={href} />}
         <div className={styles.cardFooter}>

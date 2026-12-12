@@ -1,0 +1,36 @@
+.cta {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 18px;
+  margin-block: 56px 4px;
+  padding: clamp(22px, 4vw, 44px);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--lime) 26%, var(--line));
+  border-radius: clamp(20px, 3vw, 30px);
+  background:
+    radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--violet) 30%, transparent), transparent 60%),
+    radial-gradient(ellipse at 0% 100%, color-mix(in srgb, var(--lime) 16%, transparent), transparent 55%),
+    var(--surface);
+  box-shadow: inset 0 1px #ffffff14;
+}
+.rings { position: absolute; inset-block: -40% -40%; inset-inline-end: -8%; z-index: -1; inline-size: min(70%, 460px); opacity: .5; pointer-events: none; }
+.rings circle { fill: none; stroke: var(--lime); stroke-opacity: .28; stroke-dasharray: 3 7; }
+.rings circle:nth-child(2) { stroke-opacity: .18; }
+.rings circle:nth-child(3) { stroke-opacity: .1; }
+.eyebrow { display: inline-flex; align-items: center; gap: 7px; inline-size: fit-content; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--lime) 14%, transparent); color: var(--lime); font-size: .78rem; font-weight: 700; }
+.cta h2 { max-inline-size: 18ch; margin: 0; font-size: clamp(1.45rem, 3.4vw, 2.3rem); line-height: 1.25; font-weight: 850; }
+.cta p { max-inline-size: 52ch; margin: 0; color: var(--muted); font-size: clamp(.88rem, 1.4vw, 1rem); line-height: 1.7; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-block-size: 46px; padding-inline: 18px; font-weight: 700; }
+.actions svg { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .rings { animation: spin 90s linear infinite; }
+}
+@keyframes spin { to { rotate: 360deg; } }
+@media (max-width: 600px) {
+  .cta { margin-block-start: 36px; padding: 20px 18px; gap: 12px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .actions a { min-block-size: 42px; padding-inline: 10px; font-size: .84rem; }
+  .actions a:first-child { grid-column: 1 / -1; }
+}

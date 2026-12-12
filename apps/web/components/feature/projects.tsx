@@ -23,7 +23,7 @@ import { ProjectGrid } from "./project-grid";
 import { PostEditor } from "./forms";
 import { ProjectSetup } from "./ai-stack";
 import { openLinkedPost, PostCard } from "./post-card";
-import { LoadError, Back, isApiStatus, MakerAvatar, ProjectOwners, normalizeSearch, OpenSourceBadge, Page, ProjectCard, StageChip, Status, Tags, useResource, Vote } from "./shared";
+import { LoadError, Back, isApiStatus, MakerAvatar, normalizeSearch, OpenSourceBadge, Page, ProjectCard, StageChip, Status, Tags, useResource, Vote } from "./shared";
 import styles from "./feature.module.css";
 
 export function Projects({ initialQuery, initialStage }: { initialQuery: string; initialStage: string }) {
@@ -191,7 +191,7 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
           <div className={`${styles.panel} ${styles.launchPanel}`}>
             <section>
               <h2 className={styles.projectSideTitle}><UsersThreeIcon size={18} weight="bold" aria-hidden />{t("Project owners")}</h2>
-              <ProjectOwners project={project} showBio />
+              <ProjectCreators project={project} />
             </section>
           </div>
           <section className={rankStyles.detailLevel} data-level={level} aria-label={t("Project level")}>
@@ -202,7 +202,6 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
             <LevelCrest key={`${project.slug}:${level}`} category={project.category} level={level} compact />
             <LevelProgress votes={currentProject.votes} />
           </section>
-          <ProjectBuilders exclude={projectOwners(project).map(({ handle }) => handle)} />
           <Link className={styles.sideCta} href="/submit">
             <PlusIcon size={16} weight="bold" aria-hidden />
             <span><strong>{t("Building something?")}</strong><small>{t("List your project on vhouse")}</small></span>
@@ -218,26 +217,19 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
   );
 }
 
-function ProjectBuilders({ exclude }: { exclude: string[] }) {
-  const t = useTranslator();
-  const makers = useResource<(Maker & { projectCount: number })[]>("/makers");
-  const list = (makers.data ?? []).filter(({ handle, projectCount }) => projectCount > 0 && !exclude.includes(handle)).slice(0, 6);
-  if (!list.length) return null;
+function ProjectCreators({ project }: { project: Project }) {
+  const owners = projectOwners(project);
   return (
-    <section className={`${styles.panel} ${styles.sideBuilders}`} aria-labelledby="side-builders-title">
-      <h2 id="side-builders-title" className={styles.projectSideTitle}><UsersThreeIcon size={18} weight="bold" aria-hidden />{t("Builders")}</h2>
-      <ul>
-        {list.map((maker) => (
-          <li key={maker.handle}>
-            <Link href={`/builders/${maker.handle}`}>
-              <MakerAvatar maker={maker} className={styles.avatar} />
-              <span><bdi>{maker.name}</bdi><small dir="ltr">@{maker.handle}</small></span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <Link className={styles.sideMore} href="/builders">{t("All builders")}</Link>
-    </section>
+    <ul className={styles.ownerGrid} role="list">
+      {owners.map((maker) => (
+        <li key={maker.handle}>
+          <Link href={`/builders/${maker.handle}`}>
+            <MakerAvatar maker={maker} className={styles.avatar} />
+            <strong dir="auto">{maker.name}</strong>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

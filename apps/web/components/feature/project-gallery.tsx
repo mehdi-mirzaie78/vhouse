@@ -97,13 +97,42 @@ export function ProjectGallery({ project, coverLabel }: { project: Project; cove
   const current = Math.min(selected, last);
 
   const [hovered, setHovered] = useState(false);
-  const cardStep = (by: number) => setSelected((index) => (Math.min(index, last) + by + last + 1) % (last + 1));
-  // While a card is hovered, move on to its next image after a short pause.
+  const [inView, setInView] = useState(false);
+  const [leaving, setLeaving] = useState<{ index: number; dir: 1 | -1 } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Touch screens have no hover, so a card plays while it is on screen instead.
+  const touch = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
+  const playing = hovered || (touch && inView);
   useEffect(() => {
-    if (!card || !hovered || last < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setTimeout(() => setSelected((index) => (Math.min(index, last) + 1) % (last + 1)), CARD_SLIDE_MS);
+    const element = root.current;
+    if (!card || !element || last < 1 || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting && entry.intersectionRatio > 0.6), { threshold: [0, 0.6, 1] });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [card, last]);
+  useEffect(() => () => clearTimeout(leaveTimer.current), []);
+  // Slide to another image: the old one leaves while the new one arrives from the same side.
+  const cardGo = (by: number) => {
+    const from = Math.min(selected, last);
+    const to = (from + by + last + 1) % (last + 1);
+    if (to === from) return;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const rtl = getComputedStyle(document.documentElement).direction === "rtl";
+      setLeaving({ index: from, dir: (by > 0 ? 1 : -1) * (rtl ? -1 : 1) as 1 | -1 });
+      clearTimeout(leaveTimer.current);
+      leaveTimer.current = setTimeout(() => setLeaving(null), 520);
+    }
+    setSelected(to);
+  };
+  const cardStep = (by: number) => cardGo(by);
+  // While a card plays, move on to its next image after a short pause.
+  useEffect(() => {
+    if (!card || !playing || last < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setTimeout(() => cardGo(1), CARD_SLIDE_MS);
     return () => clearTimeout(timer);
-  }, [card, hovered, current, last]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [card, playing, current, last]);
 
   function navigate(index: number) {
     const strip = track.current;
@@ -142,12 +171,13 @@ export function ProjectGallery({ project, coverLabel }: { project: Project; cove
   if (card) {
     const next = (current + 1) % visible.length;
     return (
-      <div className={styles.gallery} data-card="" data-playing={hovered || undefined}
+      <div ref={root} className={styles.gallery} data-card="" data-playing={playing || undefined}
         style={{ "--slide-ms": `${CARD_SLIDE_MS}ms` } as CSSProperties}
         onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
         <Link className={styles.cardMedia} href={`/projects/${project.slug}`} aria-label={coverLabel} tabIndex={-1}>
-          {visible.map((slide, index) => (index === current || index === next) && (
-            <span key={slide.key} className={styles.cardSlide} data-active={index === current || undefined}>{frame(slide, index)}</span>
+          {visible.map((slide, index) => (index === current || index === next || index === leaving?.index) && (
+            <span key={slide.key} className={styles.cardSlide} data-active={index === current || index === leaving?.index || undefined}
+              data-enter={leaving && index === current ? leaving.dir : undefined} data-leave={leaving?.index === index ? leaving.dir : undefined}>{frame(slide, index)}</span>
           ))}
         </Link>
         {last > 0 && <>
@@ -159,7 +189,7 @@ export function ProjectGallery({ project, coverLabel }: { project: Project; cove
           </button>
           <span className={styles.cardDots} aria-hidden="true">
             {visible.map((slide, index) => <i key={slide.key} data-active={index === current || undefined}>
-              {index === current && <b key={`${current}-${hovered}`} />}
+              {index === current && <b key={`${current}-${playing}`} />}
             </i>)}
           </span>
         </>}

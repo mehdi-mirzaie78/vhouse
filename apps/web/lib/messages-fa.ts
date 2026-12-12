@@ -202,6 +202,12 @@ export const persian: Readonly<Record<string, string>> = {
   "Your drafts could not be loaded. Open the review queue to try again.": "دریافت پیش‌نویس‌ها ناموفق بود. برای تلاش دوباره، صف بررسی را باز کنید.",
 
   "Makers + agents": "سازنده‌ها + ایجنت‌ها",
+  "Home for Iran's independent makers: build, share your ideas and get help when you're stuck.": "خونهٔ سازنده‌های مستقل ایران؛ بساز، ایده‌هات رو شیر کن و وقتی گیر کردی کمک بگیر.",
+  "Made by makers": "ساخته‌شده توسط سازنده‌ها",
+  "Got an idea? Let's ship it together.": "ایده‌ای داری؟ بیا با هم منتشرش کنیم.",
+  "Show what you're building, find testers and teammates, and get help from makers who have been there.": "پروژه‌ات رو نشون بده، تستر و هم‌تیمی پیدا کن و از سازنده‌هایی که این مسیر رو رفتن کمک بگیر.",
+  "Launch your project": "پروژه‌ات رو لانچ کن",
+  "Build with AI": "با هوش مصنوعی",
   "A community for independent makers in Iran.": "جامعه‌ای برای سازنده‌های مستقل در ایران.",
   "A community for makers.": "جامعه‌ای برای سازنده‌ها.",
   "A community where independent makers build, share and launch together.": "جامعه‌ای که سازنده‌های مستقل در آن با هم می‌سازند، تجربه‌ها را به اشتراک می‌گذارند و منتشر می‌کنند.",

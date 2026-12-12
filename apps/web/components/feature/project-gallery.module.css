@@ -263,3 +263,13 @@
 }
 
 @keyframes cardTimer { to { scale: 1 1; } }
+@keyframes cardEnter { from { translate: calc(var(--slide-dir) * 100%) 0; } to { translate: 0 0; } }
+@keyframes cardLeave { from { translate: 0 0; } to { translate: calc(var(--slide-dir) * -100%) 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .cardSlide[data-enter="1"] { --slide-dir: 1; }
+  .cardSlide[data-enter="-1"] { --slide-dir: -1; }
+  .cardSlide[data-leave="1"] { --slide-dir: 1; }
+  .cardSlide[data-leave="-1"] { --slide-dir: -1; }
+  .cardSlide[data-enter] { animation: cardEnter 480ms cubic-bezier(.22,.8,.2,1) both; transition: none; }
+  .cardSlide[data-leave] { animation: cardLeave 480ms cubic-bezier(.22,.8,.2,1) both; transition: none; }
+}
