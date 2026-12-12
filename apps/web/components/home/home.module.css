@@ -630,3 +630,28 @@
 @media (max-width: 420px) {
   .agentHeroButton { min-block-size: 44px; padding-inline: 12px; font-size: .86rem; }
 }
+
+/* Mobile hero: the globe sits behind the copy so launches show in the first screen. */
+@media (max-width: 760px) {
+  .hero { display: block; min-block-size: 0; }
+  .heroArt {
+    --orbit-max-h: 250px;
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    opacity: .4;
+    pointer-events: none;
+    -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 40%, transparent 100%);
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 40%, transparent 100%);
+  }
+  .heroCopy { padding: 18px 16px 16px; }
+  .hero h1 { font-size: clamp(1.55rem, 7vw, 1.9rem); line-height: 1.12; }
+  .heroTyping { font-size: .6em; margin-block-start: .15em; }
+  .intro { margin: 8px 0 12px; font-size: .86rem; line-height: 1.45; }
+  .heroActions { gap: 8px; }
+  .heroButton, .secondaryLink, .agentHeroButton { min-block-size: 38px; padding-inline: 12px; gap: 6px; font-size: .8rem; }
+  .heroLaunchLink { display: none; }
+  .launches { padding-top: 22px; }
+}

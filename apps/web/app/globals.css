@@ -309,7 +309,7 @@ dialog[open]::backdrop {
   .header-inner .brand, .header-tools { flex: none; }
   .header-actions { min-inline-size: 0; gap: 6px; }
   .site-nav { display: none; }
-  :root { --mobile-dock-space: calc(90px + env(safe-area-inset-bottom)); }
+  :root { --mobile-dock-space: calc(92px + env(safe-area-inset-bottom)); }
   html {
     font-size: 93.75%;
     scroll-padding-block: calc(82px + env(safe-area-inset-top)) var(--mobile-dock-space);
@@ -369,7 +369,7 @@ dialog[open]::backdrop {
     position: fixed;
     z-index: 10;
     inset-inline: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
-    inset-block-end: calc(10px + env(safe-area-inset-bottom));
+    inset-block-end: calc(14px + env(safe-area-inset-bottom));
     width: min(460px, calc(100% - 2 * max(10px, env(safe-area-inset-left), env(safe-area-inset-right))));
     margin-inline: auto;
     display: grid;
@@ -424,7 +424,7 @@ dialog[open]::backdrop {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-block-size: 53px;
+    min-block-size: 51px;
     gap: 3px;
     padding: 5px 2px;
     border: 1px solid transparent;

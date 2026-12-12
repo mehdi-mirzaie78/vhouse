@@ -174,7 +174,8 @@
   cursor: pointer;
 }
 .thumbnails button[aria-pressed="true"] { border-color: var(--lime); }
-.thumbnails :is(img, svg[data-art-category]) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.thumbnails :is(img, svg[data-art-category]) { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.thumbnails button { background: color-mix(in srgb, var(--surface) 80%, #000); }
 .sample { display: block; margin-block-start: 6px; color: var(--muted); font-size: .74rem; }
 
 /* Card media: a small slideshow that plays while hovered. */
