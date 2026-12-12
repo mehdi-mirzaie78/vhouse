@@ -681,3 +681,14 @@
 @media (max-width: 380px) {
   .agentHeroButton .mcpTag { display: none; }
 }
+
+/* More air between the hero's blocks on phones. */
+@media (max-width: 760px) {
+  .heroCopy { padding-block: 20px 20px; }
+  .intro { margin-block: 12px 18px; }
+  .heroActions { gap: 12px 10px; }
+  .agentHeroButton { min-inline-size: 0; flex-wrap: nowrap; white-space: nowrap; }
+  .agentHeroButton > span { white-space: nowrap; }
+}
+.agentHeroButton { gap: 8px; }
+.agentHeroButton .mcpTag { margin-inline-start: 2px; }

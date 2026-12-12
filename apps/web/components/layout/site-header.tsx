@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import { LogIn, Plus, Search } from "lucide-react";
+import { Plus, Search, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -101,13 +101,16 @@ export function SiteHeader() {
                     : Array.from(maker.name.trim() || maker.handle)[0]?.toUpperCase()}
                 </span>
               ) : (
-                <><LogIn size={19} aria-hidden /><span>{accountLabel}</span></>
+                <><UserRound size={18} aria-hidden /><span>{accountLabel}</span></>
               )}
             </Link>
             <Link className="button primary header-submit" href="/submit" aria-label={t("New project")}>
               <Plus size={19} aria-hidden /><span>{t("New project")}</span>
             </Link>
           </div>
+          <button className="search-bar" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={() => setSearch(true)}>
+            <Search size={18} aria-hidden /><span>{t("Search projects, builders and posts…")}</span>
+          </button>
         </div>
         {search && <CommandSearch trigger={searchTrigger} onClose={() => setSearch(false)} />}
       </header>

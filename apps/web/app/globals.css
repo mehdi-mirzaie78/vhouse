@@ -657,3 +657,48 @@ body { line-height: 1.6; font-size: 1rem; text-rendering: optimizeLegibility; fo
 @media (prefers-reduced-motion: reduce) {
   .app-loading-mark, .app-loading::before { animation: none; }
 }
+
+/* Search: a full-width bar under the header on phones, the icon button on larger screens. */
+.search-bar { display: none; }
+@media (max-width: 850px) {
+  .header-inner { flex-wrap: wrap; min-block-size: 0; row-gap: 10px; padding-block: 10px 12px; }
+  .header-tools .search-trigger { display: none; }
+  .search-bar {
+    display: flex;
+    flex: 1 0 100%;
+    order: 3;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 44px;
+    padding-inline: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--control-surface);
+    color: var(--muted);
+    font: inherit;
+    font-size: .9rem;
+    text-align: start;
+    cursor: text;
+  }
+  .search-bar:is(:hover, :focus-visible) { border-color: var(--control-line); background: var(--control-hover); }
+  .search-bar svg { flex: none; }
+  .search-bar span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Sign in is a labelled pill, clearly different from the icon buttons beside it. */
+  .account-link:has(> svg) {
+    inline-size: auto;
+    gap: 6px;
+    padding-inline: 12px;
+    border-radius: 999px;
+    border-color: color-mix(in srgb, var(--lime) 55%, transparent);
+    background: color-mix(in srgb, var(--lime) 12%, transparent);
+    font-size: .82rem;
+  }
+  .account-link > svg { color: var(--lime); }
+  .account-link > svg + span { display: inline; }
+  .header-actions { gap: 8px; }
+  .header-tools { gap: 6px; }
+}
+@media (max-width: 365px) {
+  .account-link > svg + span { display: none; }
+  .account-link:has(> svg) { inline-size: 44px; padding: 0; }
+}

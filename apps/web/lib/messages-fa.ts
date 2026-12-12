@@ -206,6 +206,7 @@ export const persian: Readonly<Record<string, string>> = {
   "Made by makers": "ساخته‌شده توسط سازنده‌ها",
   "Got an idea? Let's ship it together.": "ایده‌ای داری؟ بیا با هم منتشرش کنیم.",
   "Show what you're building, find testers and teammates, and get help from makers who have been there.": "پروژه‌ات رو نشون بده، تستر و هم‌تیمی پیدا کن و از سازنده‌هایی که این مسیر رو رفتن کمک بگیر.",
+  "Search projects, builders and posts…": "جستجوی پروژه، سازنده و پست…",
   "Launch your project": "پروژه‌ات رو لانچ کن",
   "Build with AI": "با هوش مصنوعی",
   "A community for independent makers in Iran.": "جامعه‌ای برای سازنده‌های مستقل در ایران.",

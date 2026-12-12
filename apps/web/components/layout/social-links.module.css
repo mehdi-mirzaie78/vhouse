@@ -152,3 +152,7 @@
 .links[data-variant="hero"] .link[data-platform="telegram"] { grid-column: 1 / -1; justify-content: flex-start; border-color: transparent; }
 .links[data-variant="hero"] .link[data-platform="telegram"] .arrow { margin-inline-start: auto; }
 .links[data-variant="hero"] .link[data-platform="telegram"] .icon { background: #10283a1f; }
+
+@media (max-width: 760px) {
+  .links[data-variant="hero"] { gap: 10px 8px; margin-block-start: 16px; }
+}
