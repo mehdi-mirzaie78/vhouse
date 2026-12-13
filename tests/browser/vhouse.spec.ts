@@ -185,8 +185,8 @@ test("sign in, post help and publish a project build update", async ({ page }) =
   test.setTimeout(60_000);
   await page.goto("/login?next=%2Fhelp");
   await expect(page.getByText("New to vhouse?")).toBeVisible();
-  await page.getByLabel("Email").fill("maker@shipir.local");
-  await page.getByLabel("Password").fill("ShipIR-demo-2026");
+  await page.getByLabel("Email").fill("maker@vhouse.local");
+  await page.getByLabel("Password").fill("VHouse-demo-2026");
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/help$/);
   const linkedRequest = page.locator("#post-demo-help-pixelbaz");

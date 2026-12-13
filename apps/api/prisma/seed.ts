@@ -18,9 +18,9 @@ async function seed() {
     create: {
       name: "علی رضایی",
       handle: "ali-rezaei",
-      email: "maker@shipir.local",
+      email: "maker@vhouse.local",
       bio: "توسعه‌دهندهٔ وبم و ابزارهایی می‌سازم که نوشتن و کار تیمی رو راحت‌تر کنن.",
-      passwordHash: await hashPassword("ShipIR-demo-2026"),
+      passwordHash: await hashPassword("VHouse-demo-2026"),
     },
   });
   const sara = await database.user.upsert({
@@ -29,7 +29,7 @@ async function seed() {
     create: {
       name: "سارا مرادی",
       handle: "sara-moradi",
-      email: "sara@shipir.local",
+      email: "sara@vhouse.local",
       bio: "مشغول ساخت ابزارهای کوچیک برای آدم‌هایی که مستقل کار می‌کنن.",
     },
   });
@@ -39,7 +39,7 @@ async function seed() {
     create: {
       name: "نیما کدخدا",
       handle: "nima-kadkhoda",
-      email: "nima@shipir.local",
+      email: "nima@vhouse.local",
       bio: "طراح و توسعه‌دهندهٔ بازی. به رنگ‌های محدود و پیکسل‌های درشت علاقه دارم.",
     },
   });
@@ -51,7 +51,7 @@ async function seed() {
   ].map((profile) => database.user.upsert({
     where: { handle: profile.handle },
     update: {},
-    create: { ...profile, email: `${profile.handle}@shipir.local` },
+    create: { ...profile, email: `${profile.handle}@vhouse.local` },
   })));
 
   const now = new Date();

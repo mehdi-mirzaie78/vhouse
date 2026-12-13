@@ -86,11 +86,11 @@ export const S = {
     title: "ورود به پنل مدیریت وی‌هاوس",
     subtitle: "با ایمیل و گذرواژه حساب ادمین خود وارد شوید",
     email: "ایمیل",
-    emailPlaceholder: "maker@shipir.local",
+    emailPlaceholder: "maker@vhouse.local",
     password: "گذرواژه",
     passwordPlaceholder: "گذرواژه خود را وارد کنید",
     submit: "ورود به پنل مدیریت",
-    demoHint: "حساب نمونه محلی: maker@shipir.local / ShipIR-demo-2026",
+    demoHint: "حساب نمونه محلی: maker@vhouse.local / VHouse-demo-2026",
   },
   authErrors: {
     loginFailedTitle: "خطا در ورود",

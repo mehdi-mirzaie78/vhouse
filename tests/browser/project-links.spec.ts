@@ -5,7 +5,7 @@ test("makers add store links to a project and remove them later", async ({ page,
   await context.addCookies([{ name: "vhouse-locale", value: "en", url: baseURL! }]);
   test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const login = await page.request.post("/api/auth/login", { data: { email: "maker@shipir.local", password: "ShipIR-demo-2026" } });
+  const login = await page.request.post("/api/auth/login", { data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" } });
   expect(login.ok()).toBeTruthy();
   await page.goto("/submit");
   await page.getByLabel("Project name").fill("Store links example");

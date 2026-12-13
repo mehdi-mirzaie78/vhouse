@@ -23,7 +23,7 @@ if [[ -z "$dump" ]]; then
   dump="$data_dir/production-$(date -u +%Y%m%dT%H%M%SZ).dump"
   remote="vhouse-dev-copy.dump"
   echo "Dumping production on $host (sudo asks for your password)..."
-  ssh -t "$host" "umask 077 && sudo docker exec shipir-postgres-1 pg_dump -U shipir -Fc shipir > ~/$remote"
+  ssh -t "$host" "umask 077 && sudo docker exec vhouse-postgres-1 pg_dump -U vhouse -Fc vhouse > ~/$remote"
   scp -q "$host:$remote" "$dump"
   ssh "$host" "rm -f ~/$remote"
 fi
@@ -35,17 +35,17 @@ password=$(cat "$password_file")
 
 if ! docker inspect "$container" >/dev/null 2>&1; then
   docker run -d --name "$container" --restart unless-stopped \
-    -p "127.0.0.1:$port:5432" -e POSTGRES_USER=shipir -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=shipir \
+    -p "127.0.0.1:$port:5432" -e POSTGRES_USER=vhouse -e POSTGRES_PASSWORD="$password" -e POSTGRES_DB=vhouse \
     -v "$container:/var/lib/postgresql/data" postgres:16-alpine >/dev/null
 fi
 docker start "$container" >/dev/null
 # The init phase answers on the socket only; wait for the TCP listener of the real server.
-until docker exec "$container" pg_isready -h 127.0.0.1 -U shipir -q; do sleep 1; done
+until docker exec "$container" pg_isready -h 127.0.0.1 -U vhouse -q; do sleep 1; done
 
 echo "Restoring $dump into $container..."
-docker exec "$container" psql -U shipir -d postgres -qc "DROP DATABASE IF EXISTS shipir WITH (FORCE)" -c "CREATE DATABASE shipir"
-docker exec -i "$container" pg_restore -U shipir -d shipir --no-owner --no-privileges --exit-on-error < "$dump"
-docker exec -i "$container" psql -U shipir -d shipir -qv ON_ERROR_STOP=1 <<'SQL'
+docker exec "$container" psql -U vhouse -d postgres -qc "DROP DATABASE IF EXISTS vhouse WITH (FORCE)" -c "CREATE DATABASE vhouse"
+docker exec -i "$container" pg_restore -U vhouse -d vhouse --no-owner --no-privileges --exit-on-error < "$dump"
+docker exec -i "$container" psql -U vhouse -d vhouse -qv ON_ERROR_STOP=1 <<'SQL'
 DELETE FROM "Session";
 DELETE FROM "OAuthRecord";
 DELETE FROM "EmailVerification";
@@ -54,4 +54,4 @@ SQL
 
 echo
 echo "Development copy ready. Put this in apps/api/.env:"
-echo "DATABASE_URL=\"postgresql://shipir:$password@127.0.0.1:$port/shipir\""
+echo "DATABASE_URL=\"postgresql://vhouse:$password@127.0.0.1:$port/vhouse\""

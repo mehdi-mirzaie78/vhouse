@@ -10,7 +10,7 @@ test("project cards lead with the web and mobile UI, keep the icon by the name, 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const signedIn = await page.request.post("/api/auth/login", {
-    data: { email: "maker@shipir.local", password: "ShipIR-demo-2026" },
+    data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" },
   });
   expect(signedIn.status()).toBe(200);
   const data = readFileSync(resolve("apps/web/public/previews/ritm.webp")).toString("base64");

@@ -8,7 +8,7 @@ if [[ ! $web_sha =~ ^[0-9a-f]{40}$ || ! $api_sha =~ ^[0-9a-f]{40}$ || -n $extra 
   exit 2
 fi
 
-web=/opt/shipir/web
+web=/opt/vhouse/web
 git -C "$web" fetch -q origin refs/heads/main
 if [[ $(git -C "$web" rev-parse FETCH_HEAD) != "$web_sha" ]]; then
   echo "Frontend main advanced. Start a new deployment." >&2

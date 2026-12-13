@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("project card preserves a failed vote, retries and removes the vote", async ({ page, context, baseURL }, testInfo) => {
   await context.addCookies([{ name: "vhouse-locale", value: "en", url: baseURL! }]);
   const account = await page.request.post("/api/auth/login", {
-    data: { email: "maker@shipir.local", password: "ShipIR-demo-2026" },
+    data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" },
   });
   expect(account.status()).toBe(200);
   await page.addInitScript(() => {

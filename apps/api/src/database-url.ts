@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 export function databaseUrl() {
-  const url = process.env.DATABASE_URL ?? "file:./shipir.db";
+  const url = process.env.DATABASE_URL ?? "file:./vhouse.db";
   if (!url.startsWith("file:")) return url;
 
   // Preserve the Prisma 6 convention of resolving SQLite files from the schema directory.

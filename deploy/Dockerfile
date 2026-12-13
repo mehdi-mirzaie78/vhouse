@@ -22,7 +22,7 @@ CMD ["npm", "run", "db:migrate", "-w", "@vhouse/api"]
 
 FROM dependencies AS api-build
 COPY apps/api apps/api
-RUN DATABASE_URL=postgresql://localhost:5432/shipir bun run --cwd apps/api build
+RUN DATABASE_URL=postgresql://localhost:5432/vhouse bun run --cwd apps/api build
 
 FROM dependencies AS web-build
 COPY apps/web apps/web
