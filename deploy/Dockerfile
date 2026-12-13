@@ -18,7 +18,7 @@ FROM dependencies AS build
 COPY prisma prisma
 COPY prisma.config.ts tsconfig*.json ./
 COPY src src
-RUN DATABASE_URL=postgresql://localhost:5432/shipir bun run build
+RUN DATABASE_URL=postgresql://localhost:5432/vhouse bun run build
 
 FROM node:24-bookworm-slim AS api
 WORKDIR /app
