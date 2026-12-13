@@ -33,6 +33,15 @@ export const availabilityLabels = {
 } as const;
 export type Availability = keyof typeof availabilityLabels;
 
+export interface RoleSummary {
+  id: string;
+  key: string;
+  name: string;
+  color: string;
+  isSystem: boolean;
+  permissions: string[];
+}
+
 export interface Maker {
   skills?: string;
   lookingFor?: string;
@@ -45,6 +54,10 @@ export interface Maker {
   handle: string;
   bio: string;
   projects?: Project[];
+  roles?: RoleSummary[];
+  permissions?: string[];
+  isAdmin?: boolean;
+  canUseAdminMcp?: boolean;
 }
 
 export const projectImageKindLabels = { mobile: "Mobile UI", web: "Web UI", tablet: "Tablet UI", cover: "Cover artwork", icon: "App icon" } as const;

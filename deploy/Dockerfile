@@ -53,3 +53,15 @@ COPY --chown=node:node --from=web-build /app/apps/web/package.json ./package.jso
 COPY --chown=node:node --from=web-build /app/apps/web/next.config.ts ./next.config.ts
 USER node
 CMD ["node", "/app/node_modules/next/dist/bin/next", "start", "-H", "0.0.0.0"]
+
+FROM node:24-bookworm AS admin-build
+WORKDIR /app/apps/admin
+COPY apps/admin/package.json apps/admin/package-lock.json ./
+RUN npm ci
+COPY apps/admin ./
+ENV VITE_BASE_PATH=/admin/
+RUN npm run build
+
+FROM caddy:2-alpine AS admin
+COPY --from=admin-build /app/apps/admin/dist /srv/admin
+RUN printf ':3002 {\n\troot * /srv/admin\n\tencode zstd gzip\n\t@assets path /assets/*\n\theader @assets Cache-Control "public, max-age=31536000, immutable"\n\ttry_files {path} /index.html\n\tfile_server\n}\n' > /etc/caddy/Caddyfile

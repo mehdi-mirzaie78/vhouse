@@ -4,7 +4,7 @@ import { siteOrigin, siteUrl } from "../lib/site";
 export const dynamic = "force-dynamic";
 
 // Account, draft and API routes hold nothing worth indexing.
-const privatePaths = ["/api/", "/dashboard", "/profile", "/messages", "/notifications", "/saved", "/following",
+const privatePaths = ["/api/", "/admin", "/dashboard", "/profile", "/messages", "/notifications", "/saved", "/following",
   "/submit", "/login", "/register", "/setups/new", "/projects/*/edit"];
 
 // Project images and avatars are served through the API proxy, so they stay crawlable for image search.

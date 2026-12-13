@@ -74,6 +74,18 @@ services:
       retries: 12
     restart: unless-stopped
 
+  admin:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: admin
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3002/ >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
   caddy:
     image: caddy:2-alpine
     environment:
@@ -89,6 +101,8 @@ services:
       api:
         condition: service_healthy
       web:
+        condition: service_healthy
+      admin:
         condition: service_healthy
     restart: unless-stopped
 

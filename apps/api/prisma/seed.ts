@@ -2,6 +2,7 @@ import "dotenv/config";
 import { Database } from "../src/database";
 import type { Prisma } from "../src/generated/prisma/client";
 import { hashPassword } from "../src/identity";
+import { SYSTEM_ROLES } from "../src/rbac";
 import { shiftDay, tehranDay, tehranWeekStart } from "../src/time";
 
 const database = new Database();
@@ -344,6 +345,80 @@ async function seed() {
     database.event.deleteMany({ where: { projectId: { in: projects.map(({ id }) => id) }, viewerHash: { startsWith: "demo-" } } }),
     database.event.createMany({ data: sampleEvents }),
   ]);
+
+  const roleRecords = new Map<string, string>();
+  for (const seedRole of SYSTEM_ROLES) {
+    const role = await database.role.upsert({
+      where: { key: seedRole.key },
+      update: {
+        name: seedRole.name,
+        description: seedRole.description,
+        color: seedRole.color,
+        isSystem: true,
+        permissions: seedRole.permissions as Prisma.InputJsonValue,
+      },
+      create: {
+        key: seedRole.key,
+        name: seedRole.name,
+        description: seedRole.description,
+        color: seedRole.color,
+        isSystem: true,
+        permissions: seedRole.permissions as Prisma.InputJsonValue,
+      },
+    });
+    roleRecords.set(role.key, role.id);
+  }
+
+  const roleAssignments: Array<[string, string[]]> = [
+    [ali.id, ["super_admin", "editor"]],
+    [sara.id, ["editor", "moderator"]],
+    [nima.id, ["member"]],
+  ];
+  for (const [userId, keys] of roleAssignments) {
+    for (const key of keys) {
+      const roleId = roleRecords.get(key);
+      if (!roleId) continue;
+      await database.userRole.upsert({
+        where: { userId_roleId: { userId, roleId } },
+        update: {},
+        create: { userId, roleId, assignedById: ali.id },
+      });
+    }
+  }
+
+  await database.article.upsert({
+    where: { slug: "vhouse-launch-notes" },
+    update: {},
+    create: {
+      slug: "vhouse-launch-notes",
+      title: "چطور اولین محصول خودمان را در وی‌هاوس منتشر کنیم؟",
+      summary: "مروری بر نکات آماده کردن صفحه محصول، تصویرهای پیش‌نمایش و دریافت بازخورد سازنده در هفته اول انتشار.",
+      body: "انتشار محصول مستقل فقط ساختن کد نیست؛ معرفی روشن مسئله، نمایش نمونه واقعی و گوش دادن به اولین تسترها بیشترین اثر را دارد.",
+      kind: "blog",
+      published: true,
+      featured: true,
+      premium: false,
+      projectSlug: "hamnevesht",
+      authorId: ali.id,
+    },
+  });
+
+  await database.article.upsert({
+    where: { slug: "maker-playbook-draft" },
+    update: {},
+    create: {
+      slug: "maker-playbook-draft",
+      title: "راهنمای نگارش گزارش ساخت هفتگی",
+      summary: "چارچوب کوتاه برای نوشتن گزارش‌های پیشرفت شفاف که هم تیم‌های کوچک و هم کاربران را در جریان می‌گذارد.",
+      body: "این راهنما هنوز در حال تکمیل است و پیش‌نویس آن در پنل ادمین و از طریق MCP قابل ویرایش و انتشار خواهد بود.",
+      kind: "guide",
+      published: false,
+      featured: false,
+      premium: false,
+      projectSlug: "kaargah",
+      authorId: sara.id,
+    },
+  });
 }
 
 seed()
