@@ -3,12 +3,12 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: shipir_dev
-      POSTGRES_USER: shipir
+      POSTGRES_DB: vhouse_dev
+      POSTGRES_USER: vhouse
       POSTGRES_PASSWORD: vhouse_local_only
     volumes: [postgres_dev_data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shipir -d shipir_dev"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vhouse -d vhouse_dev"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -21,7 +21,7 @@ services:
     command: ["sh", "-c", "npx prisma generate && npm run db:migrate && npm run dev"]
     environment:
       NODE_ENV: development
-      DATABASE_URL: postgresql://shipir:vhouse_local_only@postgres:5432/shipir_dev
+      DATABASE_URL: postgresql://vhouse:vhouse_local_only@postgres:5432/vhouse_dev
       APP_ORIGIN: http://localhost:${WEB_PORT:-3100}
       COOKIE_SECURE: "false"
       RESEND_API_KEY: ${RESEND_API_KEY:-}

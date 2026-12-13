@@ -3,7 +3,7 @@
   "configVersion": 0,
   "workspaces": {
     "": {
-      "name": "shipir-backend",
+      "name": "vhouse-backend",
       "dependencies": {
         "@modelcontextprotocol/express": "2.0.2",
         "@modelcontextprotocol/node": "2.1.2",

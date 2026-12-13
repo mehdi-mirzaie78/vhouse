@@ -31,4 +31,4 @@ jobs:
       - run: bun run test
       - run: bun run build
         env:
-          DATABASE_URL: postgresql://localhost:5432/shipir
+          DATABASE_URL: postgresql://localhost:5432/vhouse

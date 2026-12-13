@@ -42,7 +42,7 @@ test("Tehran launch weeks begin on Saturday at local midnight", () => {
 });
 
 test("vhouse API stores accounts, projects, votes, posts and browser-day totals", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "shipir-api-"));
+  const directory = await mkdtemp(join(tmpdir(), "vhouse-api-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   process.env.DATABASE_URL = `file:${join(directory, "test.db")}`;
   process.env.APP_ORIGIN = "http://localhost:3000";

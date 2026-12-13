@@ -7,8 +7,8 @@ const saltPattern = /^[a-f0-9]{32}$/;
 const passwordKeyPattern = /^[a-f0-9]{128}$/;
 const dummyHash = `${"0".repeat(32)}:${"0".repeat(128)}`;
 
-export const sessionCookie = "shipir_session";
-export const visitorCookie = "shipir_visitor";
+export const sessionCookie = "vhouse_session";
+export const visitorCookie = "vhouse_visitor";
 export const sessionDuration = 14 * 24 * 60 * 60 * 1000;
 export const visitorDuration = 365 * 24 * 60 * 60 * 1000;
 
