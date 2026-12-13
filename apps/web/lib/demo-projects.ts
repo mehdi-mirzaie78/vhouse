@@ -1,4 +1,4 @@
-const demoFlag = process.env.NEXT_PUBLIC_VHOUSE_DEMO ?? process.env.NEXT_PUBLIC_SHIPIR_DEMO;
+const demoFlag = process.env.NEXT_PUBLIC_VHOUSE_DEMO;
 const demoEnabled = process.env.NODE_ENV === "development" || demoFlag === "1";
 
 type DemoProject = {

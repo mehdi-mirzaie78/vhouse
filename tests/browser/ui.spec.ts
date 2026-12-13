@@ -227,7 +227,7 @@ test("project discovery hides category and type while retaining all projects", a
 });
 
 test("submission omits category and type and keeps accessible stage selection", async ({ page }) => {
-  await page.request.post("/api/auth/login", { data: { email: "maker@shipir.local", password: "ShipIR-demo-2026" } });
+  await page.request.post("/api/auth/login", { data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" } });
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/submit");
   await expect(page.locator('[name="category"], [name="kind"], [name="businessCategory"]')).toHaveCount(0);

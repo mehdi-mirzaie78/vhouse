@@ -6,7 +6,7 @@ Use a Linux server with Docker Engine and Docker Compose. Point the production h
 
 The **Deploy production** workflow prepares a release after frontend CI passes on `main`. For a backend-only release, wait for backend CI and select **Run workflow** on `main` in the frontend repository. The workflow records both commit SHAs in its summary. The production reviewer checks them and selects **Review deployments** to approve the deploy job. If either `main` advances before deployment starts on the host, start a new run to review the new revisions.
 
-The deploy job targets the existing `shipir` Compose project. Configure the `production` GitHub environment to allow only `main`, require a reviewer, and disable administrator bypass. Add these environment settings:
+The deploy job targets the existing `vhouse` Compose project. Configure the `production` GitHub environment to allow only `main`, require a reviewer, and disable administrator bypass. Add these environment settings:
 
 | Kind | Name | Value |
 | --- | --- | --- |
@@ -15,11 +15,11 @@ The deploy job targets the existing `shipir` Compose project. Configure the `pro
 | Secret | `DEPLOY_SSH_KEY` | Dedicated private SSH key authorized for the deploy user |
 | Secret | `DEPLOY_SSH_KNOWN_HOSTS` | SSH host key entry verified against the server |
 
-The host uses `/opt/shipir/web` and `/opt/shipir/backend` for the two Git checkouts and `/opt/shipir/production.env` for Compose settings. The environment file supplies the database password, public origin, and `SHIPIR_CADDYFILE` path. Keep Git fetch credentials and production configuration on the host.
+The host uses `/opt/vhouse/web` and `/opt/vhouse/backend` for the two Git checkouts and `/opt/vhouse/production.env` for Compose settings. The environment file supplies the database password, public origin, and `VHOUSE_CADDYFILE` path. Keep Git fetch credentials and production configuration on the host.
 
-Install `deploy/authorized-release.sh` as root at `/usr/local/sbin/shipir-approved-release` with mode `0755`. Give the deploy account passwordless sudo permission for just this command with zero arguments. Prefix the SSH public key entry with `restrict,command="sudo -n /usr/local/sbin/shipir-approved-release"`. This key can submit revisions to the release command over stdin. The command runs the release script from the verified frontend commit.
+Install `deploy/authorized-release.sh` as root at `/usr/local/sbin/vhouse-approved-release` with mode `0755`. Give the deploy account passwordless sudo permission for just this command with zero arguments. Prefix the SSH public key entry with `restrict,command="sudo -n /usr/local/sbin/vhouse-approved-release"`. This key can submit revisions to the release command over stdin. The command runs the release script from the verified frontend commit.
 
-Disable `shipir-release.timer` and any other scheduler that invokes the old release script before switching to GitHub Actions, so every release goes through approval. The job builds the images, backs up the running database, applies checked-in migrations, and checks the public HTTPS health endpoint.
+Disable `vhouse-release.timer` and any other scheduler that invokes the old release script before switching to GitHub Actions, so every release goes through approval. The job builds the images, backs up the running database, applies checked-in migrations, and checks the public HTTPS health endpoint.
 
 If either host checkout carries local edits, `deploy/release.sh` stashes them with a timestamped message before checking out the approved revisions, so an approved release is not blocked by a dirty working tree. Review the stash on the host afterwards and drop it when the edits are not needed.
 
@@ -66,7 +66,7 @@ The Google flow requests OpenID Connect email and profile claims. GitHub request
 Back up PostgreSQL before deploying a revision with database changes. Store a copy outside the server with access limited to operators.
 
 ```sh
-(umask 077 && docker compose -f compose.fullstack.yaml --env-file deploy/.env exec -T postgres pg_dump -U shipir -Fc shipir > shipir.dump)
+(umask 077 && docker compose -f compose.fullstack.yaml --env-file deploy/.env exec -T postgres pg_dump -U vhouse -Fc vhouse > vhouse.dump)
 docker compose -f compose.fullstack.yaml --env-file deploy/.env up --build -d
 docker compose -f compose.fullstack.yaml --env-file deploy/.env logs migrate
 ```
@@ -76,8 +76,8 @@ Keep the Compose project name stable across releases. Its named volumes store Po
 Rehearse the restore in an isolated database. This example creates a fresh database in the PostgreSQL container for inspection.
 
 ```sh
-docker compose -f compose.fullstack.yaml --env-file deploy/.env exec -T postgres createdb -U shipir shipir_restore
-docker compose -f compose.fullstack.yaml --env-file deploy/.env exec -T postgres pg_restore -U shipir --exit-on-error -d shipir_restore < shipir.dump
+docker compose -f compose.fullstack.yaml --env-file deploy/.env exec -T postgres createdb -U vhouse vhouse_restore
+docker compose -f compose.fullstack.yaml --env-file deploy/.env exec -T postgres pg_restore -U vhouse --exit-on-error -d vhouse_restore < vhouse.dump
 ```
 
 Verify database health and exercise sign-in after each deployment. Configure uptime checks and recurring backups on the hosting service, and assign ownership for moderation, account recovery and incident response before opening public registration.
@@ -93,7 +93,7 @@ docker compose -f compose.fullstack.yaml --env-file deploy/.env run --rm migrate
 
 ## Local SQLite
 
-Use the README's local commands to work with SQLite. The default `file:./shipir.db` resolves to `apps/api/prisma/shipir.db`. Run `npm run db:setup` to regenerate the SQLite client and apply the Reply table and nullable project-kind column to an existing local database. The SQLite adapter uses the same millisecond timestamp format as the earlier Prisma client.
+Use the README's local commands to work with SQLite. The default `file:./vhouse.db` resolves to `apps/api/prisma/vhouse.db`. Run `npm run db:setup` to regenerate the SQLite client and apply the Reply table and nullable project-kind column to an existing local database. The SQLite adapter uses the same millisecond timestamp format as the earlier Prisma client.
 
 Update both Prisma schemas when changing the data model and check in the PostgreSQL migration. The API build selects the client provider from `DATABASE_URL`. Compose builds for PostgreSQL, and the default local build uses SQLite.
 

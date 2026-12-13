@@ -15,7 +15,7 @@ const config: NextConfig = {
     turbopackFileSystemCacheForDev: process.env.VHOUSE_DEV_DISK_CACHE === "1",
   },
   devIndicators: false,
-  distDir: process.env.VHOUSE_DIST_DIR || process.env.SHIPIR_DIST_DIR || ".next",
+  distDir: process.env.VHOUSE_DIST_DIR || ".next",
   async headers() {
     return [
       {

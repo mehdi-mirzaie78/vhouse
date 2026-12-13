@@ -8,5 +8,5 @@
 			profile shortlived
 		}
 	}
-	import /etc/caddy/shipir-routes.caddy
+	import /etc/caddy/vhouse-routes.caddy
 }

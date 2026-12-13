@@ -6,7 +6,7 @@ import type { MakerPageData, Post, Project } from "./types";
 
 const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:4000";
 // Match the standalone API's session cookie so existing sessions still work.
-const sessionCookie = "shipir_session";
+const sessionCookie = "vhouse_session";
 
 async function getPageData<T>(path: string): Promise<T | null> {
   const token = (await cookies()).get(sessionCookie)?.value;

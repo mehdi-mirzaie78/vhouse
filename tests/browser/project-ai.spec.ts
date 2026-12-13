@@ -7,7 +7,7 @@ test("makers publish, change and clear a project AI setup", async ({ page, conte
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   const login = await page.request.post("/api/auth/login", {
-    data: { email: "maker@shipir.local", password: "ShipIR-demo-2026" },
+    data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" },
   });
   expect(login.ok()).toBeTruthy();
   await page.route("**/catalog/ai-tools", (route) => route.fulfill({ json: {

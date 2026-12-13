@@ -2,13 +2,13 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: shipir
-      POSTGRES_USER: shipir
+      POSTGRES_DB: vhouse
+      POSTGRES_USER: vhouse
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the deployment environment}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shipir -d shipir"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vhouse -d vhouse"]
       start_period: 2m
       interval: 5s
       timeout: 3s
@@ -21,7 +21,7 @@ services:
       dockerfile: deploy/Dockerfile
       target: migrate
     environment:
-      DATABASE_URL: postgresql://shipir:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/shipir
+      DATABASE_URL: postgresql://vhouse:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/vhouse
     depends_on:
       postgres:
         condition: service_healthy
@@ -32,7 +32,7 @@ services:
       dockerfile: deploy/Dockerfile
       target: api
     environment:
-      DATABASE_URL: postgresql://shipir:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/shipir
+      DATABASE_URL: postgresql://vhouse:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/vhouse
       APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the public site origin}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

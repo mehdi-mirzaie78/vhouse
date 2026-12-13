@@ -25,13 +25,13 @@ test("a maker can retry a profile save and see the changes publicly", async ({ p
     name: "سازندهٔ آزمایشی",
     handle: "profile-browser-maker",
     email: "profile-browser-maker@example.test",
-    password: "ShipIR-demo-2026",
+    password: "VHouse-demo-2026",
   };
   // Give this test a separate maker without sending a verification email.
   const db = new DatabaseSync(new URL(process.env.VHOUSE_TEST_DATABASE!));
   try {
     db.prepare(`INSERT INTO "User" (id, name, handle, email, passwordHash, socialLinks, aiStack)
-      SELECT ?, ?, ?, ?, passwordHash, '{}', '[]' FROM "User" WHERE email = 'maker@shipir.local'`)
+      SELECT ?, ?, ?, ?, passwordHash, '{}', '[]' FROM "User" WHERE email = 'maker@vhouse.local'`)
       .run(account.handle, account.name, account.handle, account.email);
   } finally {
     db.close();
