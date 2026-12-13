@@ -1,0 +1,295 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createApp } from '../src/app';
+import { Database } from '../src/database';
+import { registerAccount, verificationMailbox } from './auth-helpers';
+
+test('Multi-role RBAC, full Admin REST API, and role-scoped site-wide Admin MCP', { timeout: 120000 }, async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'vhouse-admin-rbac-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  process.env.DATABASE_URL = `file:${join(dir, 'admin-rbac.db')}`;
+  process.env.APP_ORIGIN = 'http://localhost:3000';
+  process.env.ADMIN_ORIGIN = 'http://localhost:3002';
+  process.env.NODE_ENV = 'test';
+  delete process.env.COMMUNITY_ADMIN_HANDLES;
+
+  await writeFile(join(dir, 'admin-rbac.db'), '');
+  execFileSync('prisma', ['db', 'push'], { stdio: 'pipe' });
+
+  const app = await createApp(false);
+  t.after(() => app.close());
+  await app.listen(0, '127.0.0.1');
+  const base = await app.getUrl();
+  const db = app.get(Database);
+
+  async function request(path: string, method = 'GET', body?: unknown, cookie = '', extraHeaders: Record<string, string> = {}) {
+    return fetch(`${base}${path}`, {
+      method,
+      headers: {
+        Host: 'localhost:3000',
+        'Content-Type': 'application/json',
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...extraHeaders,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  const mailbox = verificationMailbox(t);
+  async function register(handle: string) {
+    return registerAccount(
+      mailbox,
+      (path, body) => request(path, 'POST', body),
+      { handle, email: `${handle}@example.test`, name: handle, password: 'test-password-123' },
+    );
+  }
+
+  const superCookie = await register('root-admin');
+  const multiCookie = await register('multi-user');
+  const scopedCookie = await register('scoped-editor');
+  const memberCookie = await register('plain-member');
+
+  const rootUser = await db.user.findUniqueOrThrow({ where: { handle: 'root-admin' } });
+  const multiUser = await db.user.findUniqueOrThrow({ where: { handle: 'multi-user' } });
+  const scopedUser = await db.user.findUniqueOrThrow({ where: { handle: 'scoped-editor' } });
+  const superAdminRole = await db.role.findUniqueOrThrow({ where: { key: 'super_admin' } });
+
+  await db.userRole.create({
+    data: { userId: rootUser.id, roleId: superAdminRole.id, assignedById: rootUser.id },
+  });
+
+  // 1. Standard member cannot enter admin endpoints
+  assert.equal((await request('/admin/me', 'GET', undefined, memberCookie)).status, 403);
+  assert.equal((await request('/admin/overview', 'GET', undefined, memberCookie)).status, 403);
+  assert.equal((await request('/admin/rbac/roles', 'GET', undefined, memberCookie)).status, 403);
+
+  // 2. Super admin sees system roles and can manage custom roles
+  const rolesRes = await request('/admin/rbac/roles', 'GET', undefined, superCookie);
+  assert.equal(rolesRes.status, 200);
+  const rolesJson = await rolesRes.json();
+  assert.ok(rolesJson.data.some((r: { key: string }) => r.key === 'super_admin'));
+  assert.ok(rolesJson.data.some((r: { key: string }) => r.key === 'editor'));
+  assert.ok(rolesJson.data.some((r: { key: string }) => r.key === 'moderator'));
+
+  const createRoleRes = await request(
+    '/admin/rbac/roles',
+    'POST',
+    {
+      key: 'blog_mcp_editor',
+      name: 'سردبیر بلاگ MCP',
+      description: 'فقط دسترسی مدیریت بلاگ و MCP ادمین',
+      color: 'purple',
+      permissions: ['admin.access', 'dashboard.read', 'mcp.admin', 'articles.manage'],
+    },
+    superCookie,
+  );
+  assert.equal(createRoleRes.status, 201);
+  const customRole = await createRoleRes.json();
+  assert.equal(customRole.key, 'blog_mcp_editor');
+
+  // Cannot delete system role
+  assert.equal((await request(`/admin/rbac/roles/${superAdminRole.id}`, 'DELETE', undefined, superCookie)).status, 400);
+
+  // Temp role create & delete
+  const tempRoleRes = await request('/admin/rbac/roles', 'POST', { key: 'temp_role', name: 'موقت' }, superCookie);
+  assert.equal(tempRoleRes.status, 201);
+  const tempRole = await tempRoleRes.json();
+  assert.equal((await request(`/admin/rbac/roles/${tempRole.id}`, 'DELETE', undefined, superCookie)).status, 200);
+
+  // 3. Multi-role assignment (editor + moderator) and effective union
+  const assignMultiRes = await request(
+    `/admin/users/${multiUser.id}/roles`,
+    'PUT',
+    { roleKeys: ['editor', 'moderator'] },
+    superCookie,
+  );
+  assert.equal(assignMultiRes.status, 200);
+  const assignedMulti = await assignMultiRes.json();
+  assert.deepEqual(assignedMulti.roleKeys.sort(), ['editor', 'moderator']);
+  assert.ok(assignedMulti.permissions.includes('articles.manage'));
+  assert.ok(assignedMulti.permissions.includes('reports.manage'));
+  assert.ok(!assignedMulti.permissions.includes('rbac.manage'));
+
+  const multiAuthMe = await (await request('/auth/me', 'GET', undefined, multiCookie)).json();
+  assert.equal(multiAuthMe.isAdmin, true);
+  assert.equal(multiAuthMe.canUseAdminMcp, true);
+  assert.equal(multiAuthMe.roles.length, 2);
+
+  // Multi-user can moderate reports and create articles, but cannot touch RBAC
+  assert.equal((await request('/admin/rbac/roles', 'POST', { key: 'x', name: 'x' }, multiCookie)).status, 403);
+
+  // Last super_admin cannot be stripped
+  assert.equal(
+    (await request(`/admin/users/${rootUser.id}/roles`, 'PUT', { roleKeys: ['member'] }, superCookie)).status,
+    400,
+  );
+
+  // 4. Admin REST API CRUD across blog/articles, community, newsletter, subscriptions
+  const articleRes = await request(
+    '/admin/articles',
+    'POST',
+    {
+      slug: 'admin-rest-blog',
+      title: 'پست بلاگ از پنل ادمین',
+      summary: 'خلاصه تستی برای بررسی ایجاد پست بلاگ از طریق API ادمین.',
+      body: 'متن کامل مقاله بلاگ برای تست پنل ادمین وی‌هاوس.',
+      kind: 'blog',
+      published: true,
+      featured: true,
+    },
+    multiCookie,
+  );
+  assert.equal(articleRes.status, 201);
+  const createdArticle = await articleRes.json();
+  assert.equal(createdArticle.slug, 'admin-rest-blog');
+
+  const publicBlog = await request('/hub/articles/admin-rest-blog');
+  assert.equal(publicBlog.status, 200);
+
+  const adminPostRes = await request(
+    '/admin/posts',
+    'POST',
+    { kind: 'discussion', title: 'بحث ادمین', body: 'متن بحث آزمایشی در جامعه.', featured: true },
+    multiCookie,
+  );
+  assert.equal(adminPostRes.status, 201);
+  const adminPost = await adminPostRes.json();
+
+  const reportRes = await request('/hub/reports', 'POST', { postId: adminPost.id, reason: 'گزارش تستی' }, memberCookie);
+  assert.equal(reportRes.status, 201);
+  const report = await reportRes.json();
+  const resolvedRes = await request(`/admin/reports/${report.id}`, 'PATCH', { resolved: true, hidePost: true }, multiCookie);
+  assert.equal(resolvedRes.status, 200);
+  assert.equal((await request(`/posts/${adminPost.id}`)).status, 404);
+
+  const subRes = await request(
+    '/admin/subscriptions',
+    'POST',
+    { handle: 'plain-member', status: 'active', days: 45 },
+    superCookie,
+  );
+  assert.equal(subRes.status, 201);
+  assert.equal((await request('/admin/subscriptions', 'GET', undefined, superCookie)).status, 200);
+
+  // 5. MCP access: member vs super_admin vs scoped custom role + live revocation
+  async function createApiKey(cookie: string, name: string) {
+    const res = await request('/agent/api-keys', 'POST', { name }, cookie);
+    assert.equal(res.status, 201);
+    return (await res.json()).token as string;
+  }
+
+  async function connectMcp(token: string) {
+    const client = new Client({ name: 'test-mcp-client', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      }),
+    );
+    return client;
+  }
+
+  // 5a. Standard member gets zero admin_* tools
+  const memberToken = await createApiKey(memberCookie, 'member-key');
+  const memberMcp = await connectMcp(memberToken);
+  t.after(() => memberMcp.close());
+  const memberTools = (await memberMcp.listTools()).tools.map((tool) => tool.name);
+  assert.ok(memberTools.includes('prepare_project'));
+  assert.ok(!memberTools.some((name) => name.startsWith('admin_')));
+
+  // 5b. Super admin gets full site-wide admin MCP tools and can publish blog + assign roles via MCP
+  const superToken = await createApiKey(superCookie, 'super-admin-key');
+  const superMcp = await connectMcp(superToken);
+  t.after(() => superMcp.close());
+  const superTools = (await superMcp.listTools()).tools.map((tool) => tool.name);
+  for (const expected of [
+    'admin_get_overview',
+    'admin_list_articles',
+    'admin_save_article',
+    'admin_list_projects',
+    'admin_list_users',
+    'admin_set_user_roles',
+    'admin_list_posts',
+    'admin_list_setups',
+    'admin_list_groups',
+    'admin_list_reports',
+    'admin_get_newsletter',
+    'admin_list_advertising',
+    'admin_list_subscriptions',
+  ]) {
+    assert.ok(superTools.includes(expected), `super_admin MCP must expose ${expected}`);
+  }
+
+  const mcpBlogRes = await superMcp.callTool({
+    name: 'admin_save_article',
+    arguments: {
+      slug: 'mcp-published-blog',
+      title: 'مقاله بلاگ منتشرشده با MCP',
+      summary: 'این مقاله مستقیماً توسط ابزار ادمین MCP ایجاد و منتشر شده است.',
+      body: 'محتوای کامل مقاله بلاگ ایجادشده توسط دستیار ادمین MCP.',
+      kind: 'blog',
+      published: true,
+      featured: true,
+    },
+  });
+  assert.ok(!mcpBlogRes.isError, JSON.stringify(mcpBlogRes));
+  const fetchedMcpBlog = await request('/hub/articles/mcp-published-blog');
+  assert.equal(fetchedMcpBlog.status, 200);
+  assert.equal((await fetchedMcpBlog.json()).title, 'مقاله بلاگ منتشرشده با MCP');
+
+  const mcpAssignRes = await superMcp.callTool({
+    name: 'admin_set_user_roles',
+    arguments: {
+      userId: scopedUser.id,
+      roleKeys: ['blog_mcp_editor'],
+    },
+  });
+  assert.ok(!mcpAssignRes.isError, JSON.stringify(mcpAssignRes));
+
+  // 5c. Scoped custom role sees ONLY allowed tools (articles + overview)
+  const scopedToken = await createApiKey(scopedCookie, 'scoped-key');
+  const scopedMcp = await connectMcp(scopedToken);
+  t.after(() => scopedMcp.close());
+  const scopedTools = (await scopedMcp.listTools()).tools.map((tool) => tool.name);
+  assert.ok(scopedTools.includes('admin_get_overview'));
+  assert.ok(scopedTools.includes('admin_list_articles'));
+  assert.ok(scopedTools.includes('admin_save_article'));
+  assert.ok(scopedTools.includes('admin_delete_article'));
+  assert.ok(!scopedTools.includes('admin_set_user_roles'));
+  assert.ok(!scopedTools.includes('admin_delete_project'));
+  assert.ok(!scopedTools.includes('admin_send_newsletter_issue'));
+
+  const scopedSave = await scopedMcp.callTool({
+    name: 'admin_save_article',
+    arguments: {
+      slug: 'scoped-editor-story',
+      title: 'داستان ساخته شده با نقش محدود',
+      summary: 'تست دسترسی محدود برای نقش سفارشی بلاگ و داستان.',
+      body: 'متن داستان تستی با نقش سفارشی.',
+      kind: 'story',
+      published: false,
+    },
+  });
+  assert.ok(!scopedSave.isError);
+
+  // 5d. Revoking role immediately removes admin tools from the MCP session
+  const revokeRes = await request(
+    `/admin/users/${scopedUser.id}/roles`,
+    'PUT',
+    { roleKeys: ['member'] },
+    superCookie,
+  );
+  assert.equal(revokeRes.status, 200);
+
+  const toolsAfterRevoke = (await scopedMcp.listTools()).tools.map((tool) => tool.name);
+  assert.ok(!toolsAfterRevoke.some((name) => name.startsWith('admin_')));
+  await assert.rejects(
+    () => scopedMcp.callTool({ name: 'admin_list_articles', arguments: {} }),
+    /not found/i,
+  );
+});

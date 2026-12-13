@@ -16,6 +16,8 @@ import { AgentOAuth } from "./agent-oauth";
 import { AgentActions } from "./agent-actions";
 import { AgentApiKeys } from "./agent-api-keys";
 import { limitWrites } from "./write-limits";
+import { AdminController, AdminService } from "./admin";
+import { RbacService } from "./rbac";
 
 @Controller()
 class HealthController {
@@ -34,9 +36,9 @@ class HealthController {
 
 @Module({
   controllers: [
-    McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, CatalogController, HealthController,
+    AdminController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, CatalogController, HealthController,
   ],
-  providers: [Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys],
+  providers: [Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService],
 })
 class AppModule {}
 
@@ -49,11 +51,15 @@ export async function createApp(logger: boolean = true) {
   const configuredOrigin = process.env.APP_ORIGIN ?? "http://localhost:3000";
   const allowed = new Set([new URL(configuredOrigin).origin]);
 
-  if (configuredOrigin === "http://localhost:3000") {
-    allowed.add("http://127.0.0.1:3000");
-  } else if (configuredOrigin === "http://127.0.0.1:3000") {
-    allowed.add("http://localhost:3000");
-  }
+  const addWithSibling = (rawOrigin: string) => {
+    const parsed = new URL(rawOrigin);
+    allowed.add(parsed.origin);
+    const sibling = parsed.hostname === "localhost" ? "127.0.0.1" : parsed.hostname === "127.0.0.1" ? "localhost" : null;
+    if (sibling) allowed.add(`${parsed.protocol}//${sibling}${parsed.port ? `:${parsed.port}` : ""}`);
+  };
+  addWithSibling(configuredOrigin);
+  const adminOrigin = process.env.ADMIN_ORIGIN ?? (process.env.NODE_ENV === "production" ? "" : "http://localhost:3002");
+  if (adminOrigin) addWithSibling(adminOrigin);
 
   app.use(helmet());
   app.use(cookieParser());
@@ -83,13 +89,13 @@ export async function createApp(logger: boolean = true) {
   app.use(limitWrites());
   const projectBody = json({ limit: "4mb" });
   app.use((request: Request, response: Response, next: NextFunction) => {
-    const uploads = (request.method === "POST" && /^\/(projects|mcp)\/?$/i.test(request.path))
-      || (request.method === "PATCH" && /^\/(projects|agent\/drafts)\/[^/]+\/?$/i.test(request.path));
+    const uploads = (request.method === "POST" && /^\/(projects|mcp|admin\/(articles|projects|posts|setups))\/?$/i.test(request.path))
+      || (request.method === "PATCH" && /^\/(projects|agent\/drafts|admin\/(articles|projects|posts|setups))\/[^/]+\/?$/i.test(request.path));
     if (uploads) projectBody(request, response, next);
     else next();
   });
 
   await app.get(AgentOAuth).mount(express);
-  mountMcp(express, app.get(AgentOAuth), app.get(AgentActions), app.get(Database), app.get(AgentApiKeys));
+  mountMcp(express, app.get(AgentOAuth), app.get(AgentActions), app.get(Database), app.get(AgentApiKeys), app.get(RbacService), app.get(AdminService));
   return app;
 }

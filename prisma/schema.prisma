@@ -78,6 +78,7 @@ model User {
   subscription Subscription?
   reports Report[]
   authIdentities AuthIdentity[]
+  userRoles UserRole[]
 }
 
 model Session {
@@ -460,4 +461,29 @@ model AgentApiKey {
 
   @@index([userId, createdAt])
   @@index([userId, revokedAt])
+}
+
+model Role {
+  id          String     @id @default(cuid())
+  key         String     @unique
+  name        String
+  description String     @default("")
+  color       String     @default("default")
+  isSystem    Boolean    @default(false)
+  permissions Json       @default("[]")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  users       UserRole[]
+}
+
+model UserRole {
+  userId       String
+  roleId       String
+  assignedAt   DateTime @default(now())
+  assignedById String?
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
 }
