@@ -1,4 +1,6 @@
 export const persian: Readonly<Record<string, string>> = {
+  "Admin MCP tools are active for your roles.": "ابزارهای MCP ادمین برای نقش‌های حساب شما فعال هستند.",
+  "Your connected assistant can manage blog posts, articles, projects, users, roles, community moderation, newsletter, advertising, and subscriptions according to your role permissions.": "دستیار متصل‌شده می‌تواند بلاگ، مقالات، پروژه‌ها، کاربران، نقش‌ها، مدیریت جامعه، خبرنامه، تبلیغات و اشتراک‌ها را متناسب با مجوزهای نقش شما مدیریت کند.",
   "No images were attached to this draft.": "هیچ عکسی به این پیش‌نویس پیوست نشده است.",
   "The current project images will stay as they are.": "تصاویر فعلی پروژه حفظ می‌شوند.",
   "Save the draft changes to keep these images.": "برای ثبت این عکس‌ها، تغییرات پیش‌نویس را ذخیره کنید.",

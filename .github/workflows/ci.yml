@@ -32,3 +32,8 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: '1'
       - run: bun x tsx --test tests/launch-week.test.ts
+      - run: npm --prefix apps/admin ci
+      - run: npm --prefix apps/admin test
+      - run: npm --prefix apps/admin run build
+        env:
+          VITE_BASE_PATH: /admin/

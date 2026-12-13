@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     working_dir: /app
-    command: ["npm", "run", "dev", "-w", "@vhouse/web", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+    command: ["npm", "run", "dev", "-w", "@vhouse/web", "--", "--webpack", "--hostname", "0.0.0.0", "--port", "3000"]
     environment:
       NODE_ENV: development
       API_ORIGIN: http://vhouse-api:4000
@@ -58,6 +58,7 @@ services:
       NODE_ENV: development
       DATABASE_URL: postgresql://vhouse:vhouse_local_only@postgres:5432/vhouse_dev
       APP_ORIGIN: http://localhost:${WEB_PORT:-3100}
+      ADMIN_ORIGIN: http://localhost:${ADMIN_PORT:-3102}
       COOKIE_SECURE: "false"
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM: ${RESEND_FROM:-}
@@ -93,12 +94,40 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+  admin:
+    build:
+      context: ./apps/admin
+      dockerfile: Dockerfile.dev
+    working_dir: /app
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "3002"]
+    environment:
+      NODE_ENV: development
+      API_ORIGIN: http://vhouse-api:4000
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-3102}:3002"
+    volumes:
+      - ./apps/admin:/app
+      - admin_node_modules:/app/node_modules
+    networks: [backend]
+    depends_on:
+      api:
+        condition: service_healthy
+    init: true
+    stop_grace_period: 30s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      start_period: 60s
+      interval: 15s
+      timeout: 10s
+      retries: 8
 volumes:
   web_node_modules:
   web_workspace_modules:
   api_workspace_modules:
   web_next:
   api_generated:
+  admin_node_modules:
   postgres_dev_data:
 networks:
   backend:

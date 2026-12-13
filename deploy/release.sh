@@ -60,7 +60,7 @@ release() {
   SHIPIR_EDGE_CONFIG_HASH=$(cat "$web/deploy/Caddyfile.ip" "$web/deploy/shipir-routes.caddy" | sha256sum | cut -d " " -f 1)
   export SHIPIR_EDGE_CONFIG_HASH
   "${compose[@]}" config --quiet
-  "${compose[@]}" build migrate api web
+  "${compose[@]}" build migrate api web admin
   if "${compose[@]}" exec -T postgres pg_isready -q; then
     umask 077
     install -d -m 0700 "$home/backups"
@@ -74,6 +74,8 @@ release() {
   site=$("${compose[@]}" exec -T caddy printenv CADDY_SITE_ADDRESS)
   curl -fsS --max-time 8 --retry 8 --retry-delay 3 --retry-all-errors \
     --resolve "$site:443:127.0.0.1" "https://$site/api/health" >/dev/null
+  curl -fsS --max-time 8 --retry 8 --retry-delay 3 --retry-all-errors \
+    --resolve "$site:443:127.0.0.1" "https://$site/admin/" >/dev/null
   printf "%s\n" "$release" > "$home/deployed.tmp"
   mv "$home/deployed.tmp" "$home/deployed"
   printf "Deployed %s\n" "$release"

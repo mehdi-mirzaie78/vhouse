@@ -10,6 +10,14 @@
 		reverse_proxy api:4000
 	}
 
+	handle /admin {
+		redir /admin/ 308
+	}
+
+	handle_path /admin/* {
+		reverse_proxy admin:3002
+	}
+
 	handle {
 		reverse_proxy web:3000
 	}
