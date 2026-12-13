@@ -1,10 +1,11 @@
-import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import type { Application, Request, Response } from 'express';
 import { urlencoded, Router } from 'express';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import Provider, { type Adapter, type AdapterPayload, type Configuration, errors } from 'oidc-provider';
 import { Database } from './database';
 import { Auth } from './auth';
+import { RbacService } from './rbac';
 import type { Prisma } from './generated/prisma/client';
 
 export const agentScopes = ['vhouse:manage'];
@@ -63,7 +64,7 @@ export function oauthAdapter(db: Database, kind: string): Adapter {
 @Injectable()
 export class AgentOAuth {
   provider!: Provider;
-  constructor(@Inject(Database) private readonly db: Database, @Inject(Auth) private readonly auth: Auth) {}
+  constructor(@Inject(Database) private readonly db: Database, @Inject(Auth) private readonly auth: Auth, @Optional() @Inject(RbacService) private readonly rbac?: RbacService) {}
 
   async mount(app: Application) {
     if (process.env.NODE_ENV === 'production' && !publicOrigin().startsWith('https://')) throw new Error('Production OAuth requires an HTTPS APP_ORIGIN.');
@@ -219,12 +220,19 @@ export class AgentOAuth {
       return complete(this.provider, { consent: { grantId } }, true);
     }
     const client = await this.provider.Client.find(String(details.params.client_id));
+    const access = this.rbac ? await this.rbac.getUserAccess(user.id, user.handle) : null;
     const requested = new Set(String(details.params.scope ?? '').split(' '));
     const permissions = [
       ['vhouse:manage', t('Read and prepare changes only for your own projects and profile. Changes require your review on vhouse.', 'خواندن و آماده‌سازی تغییرات فقط برای پروژه‌ها و پروفایل خودتان. تغییرات در وی‌هاوس به تأیید شما نیاز دارند.')],
       ['offline_access', t('Keep the connection through a refresh token until you revoke it.', 'حفظ اتصال با توکن تمدید تا زمانی که دسترسی را لغو کنید.')],
     ].filter(([scope]) => requested.has(scope));
-    return res.type('html').send(`<!doctype html><html lang="${fa?'fa':'en'}" dir="${fa?'rtl':'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${t('Connect your assistant','اتصال دستیار شما')} · vhouse</title><link rel="stylesheet" href="/mcp-consent.css"></head><body><main><a href="/mcp">vhouse</a><h1>${t('Connect your assistant','اتصال دستیار شما')}</h1><p>${escape(client?.clientName ?? details.params.client_id)}</p><p>${t('Account','حساب')}: <bdi>${escape(user.name)} (@${escape(user.handle)})</bdi></p><form method="post" action="${path}"><ul>${permissions.map(([scope,text])=>`<li><label>${details.prompt.name==='consent'?`<input type="checkbox" name="permissions" value="${scope}" ${scope==='vhouse:private'?'':'checked'}>`:''} ${text}</label></li>`).join('')}</ul><button name="decision" value="allow">${t(details.prompt.name==='login'?'Continue':'Allow connection',details.prompt.name==='login'?'ادامه':'اجازهٔ اتصال')}</button><button name="decision" value="deny">${t('Cancel','انصراف')}</button></form></main></body></html>`);
+    const adminScopeBanner = access?.canUseAdminMcp
+      ? `<p>${escape(t(
+        'Admin MCP access is enabled for your role: blog/articles, projects, users, roles, community, newsletter, advertising, and subscriptions tools permitted by your roles will also be available.',
+        'دسترسی MCP ادمین برای نقش شما فعال است: ابزارهای بلاگ و مقالات، پروژه‌ها، کاربران، نقش‌ها، جامعه، خبرنامه، تبلیغات و اشتراک‌ها متناسب با مجوزهای نقش شما در دسترس خواهند بود.',
+      ))}</p>`
+      : '';
+    return res.type('html').send(`<!doctype html><html lang="${fa?'fa':'en'}" dir="${fa?'rtl':'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${t('Connect your assistant','اتصال دستیار شما')} · vhouse</title><link rel="stylesheet" href="/mcp-consent.css"></head><body><main><a href="/mcp">vhouse</a><h1>${t('Connect your assistant','اتصال دستیار شما')}</h1><p>${escape(client?.clientName ?? details.params.client_id)}</p><p>${t('Account','حساب')}: <bdi>${escape(user.name)} (@${escape(user.handle)})</bdi></p>${adminScopeBanner}<form method="post" action="${path}"><ul>${permissions.map(([scope,text])=>`<li><label>${details.prompt.name==='consent'?`<input type="checkbox" name="permissions" value="${scope}" ${scope==='vhouse:private'?'':'checked'}>`:''} ${text}</label></li>`).join('')}</ul><button name="decision" value="allow">${t(details.prompt.name==='login'?'Continue':'Allow connection',details.prompt.name==='login'?'ادامه':'اجازهٔ اتصال')}</button><button name="decision" value="deny">${t('Cancel','انصراف')}</button></form></main></body></html>`);
   }
 
   async verify(token: string) {

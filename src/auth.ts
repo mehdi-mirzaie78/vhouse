@@ -1,5 +1,5 @@
 import {
-  Body, ConflictException, Controller, Get, HttpCode, HttpException, Inject, Injectable, Patch, Post,
+  Body, ConflictException, Controller, Get, HttpCode, HttpException, Inject, Injectable, Optional, Patch, Post,
   Req, Res, UnauthorizedException,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
@@ -10,6 +10,7 @@ import {
 } from "./identity";
 import { availability, avatarImage, publicContact, credentials, read, registration, aiStack } from "./validation";
 import { newVerificationCode, sendVerificationEmail, verificationCodeHash, verifyCodeHash } from "./verification-email";
+import { RbacService } from "./rbac";
 
 const bioLengthError = "معرفی کوتاه باید حداکثر ۵۰۰ نویسه داشته باشد.";
 const registrationEmail = z.object({ email: registration.shape.email });
@@ -107,6 +108,7 @@ export class AuthController {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Auth) private readonly auth: Auth,
+    @Optional() @Inject(RbacService) private readonly rbac?: RbacService,
   ) {}
 
   @Post("register")
@@ -268,8 +270,16 @@ export class AuthController {
     const user = await this.auth.current(request);
     if (!user) return response.json(null);
 
-    const { id: _id, ...maker } = user;
-    return response.json(maker);
+    const { id, ...maker } = user;
+    if (!this.rbac) return response.json(maker);
+    const access = await this.rbac.getUserAccess(id, user.handle);
+    return response.json({
+      ...maker,
+      roles: access.roles,
+      permissions: access.permissions,
+      isAdmin: access.isAdmin,
+      canUseAdminMcp: access.canUseAdminMcp,
+    });
   }
 
   @Patch("me")
