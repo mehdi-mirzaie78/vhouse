@@ -1,0 +1,10 @@
+.article { max-width: 72ch; margin-inline: auto; line-height: 1.95; overflow-wrap: anywhere; }
+.article > :first-child { margin-block-start: 0; }
+.article p, .article ul, .article ol, .article blockquote, .article pre { margin-block: 1.2em; }
+.article h2 { font-size: clamp(1.35rem, 3vw, 1.75rem); margin-block: 2em .7em; line-height: 1.5; }
+.article h3 { font-size: 1.2rem; margin-block: 1.6em .6em; line-height: 1.5; }
+.article ul, .article ol { padding-inline-start: 1.6em; }
+.article a { text-decoration: underline; text-underline-offset: .2em; }
+.article blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3px solid var(--border, #25282e); }
+.article pre { direction: ltr; text-align: left; overflow-x: auto; padding: 1em; border: 1px solid var(--border, #25282e); border-radius: .6em; }
+.article code { font-family: var(--font-geist-mono), monospace; font-size: .9em; }
