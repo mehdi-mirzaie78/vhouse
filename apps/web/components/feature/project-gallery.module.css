@@ -86,28 +86,29 @@
   border-block-end: 1px solid #ffffff12;
 }
 .browser:dir(rtl) > i { transform: scaleX(-1); }
-.browser img { display: block; flex: 1; min-block-size: 0; inline-size: 100%; object-fit: cover; object-position: top center; }
+.browser img { display: block; flex: 1; min-block-size: 0; inline-size: 100%; object-fit: contain; }
 .phone {
   inset-block: 6%;
   inset-inline: 0;
   margin-inline: auto;
   aspect-ratio: var(--shot-ratio, 9 / 19.5);
   block-size: 88%;
+  max-inline-size: 94%;
   padding: clamp(2px, .9cqi, 6px);
   border-radius: clamp(14px, 4.2cqi, 34px);
   background: #07080b;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent), 0 18px 44px #00000080;
 }
-.phone img { display: block; inline-size: 100%; block-size: 100%; border-radius: clamp(11px, 3.6cqi, 29px); object-fit: cover; object-position: top center; }
+.phone img { display: block; inline-size: 100%; block-size: 100%; border-radius: clamp(11px, 3.6cqi, 29px); object-fit: contain; }
 .plain { inset: 0; }
 .plain img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
 
-/* The website with the phone overlapping its corner. */
+/* The website and the phone side by side, so neither screenshot hides the other. */
 .showcase { position: absolute; inset: 0; }
-.showcase .browser { inset: 8% auto auto 5%; inline-size: 74%; block-size: 80%; }
-.showcase .phone { inset: auto 6% 5% auto; block-size: 84%; margin: 0; }
-.showcase:dir(rtl) .browser { inset: 8% 5% auto auto; }
-.showcase:dir(rtl) .phone { inset: auto auto 5% 6%; }
+.showcase .browser { inset: 9% auto auto 4%; inline-size: 66%; block-size: 74%; }
+.showcase .phone { inset: auto 4% 6% auto; inline-size: 24%; block-size: auto; max-block-size: 86%; margin: 0; }
+.showcase:dir(rtl) .browser { inset: 9% 4% auto auto; }
+.showcase:dir(rtl) .phone { inset: auto auto 6% 4%; }
 
 .unavailable { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: .85rem; }
 
@@ -192,11 +193,10 @@
     radial-gradient(ellipse at 10% 100%, color-mix(in srgb, var(--cyan) 12%, transparent), transparent 70%),
     var(--canvas);
 }
-.cardMedia > :is(img, svg[data-art-category]) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
-.cardMedia .plain img { object-fit: cover; }
+.cardMedia > :is(img, svg[data-art-category]) { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .cardSlide { grid-area: 1 / 1; display: grid; grid-template: 100% / 100%; min-inline-size: 0; min-block-size: 0; opacity: 0; }
 .cardSlide > * { grid-area: 1 / 1; }
-.cardSlide > :is(img, svg[data-art-category]) { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.cardSlide > :is(img, svg[data-art-category]) { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .cardSlide[data-active] { opacity: 1; }
 .cardStep {
   position: absolute;

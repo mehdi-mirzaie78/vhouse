@@ -164,7 +164,9 @@ dialog[open]::backdrop {
 .brand-mark { display:block; flex:none; width:.88em; height:1em; transform:translateY(-.12em); filter:invert(1); }
 :root[data-theme="light"] .brand-mark { filter:none; }
 .site-nav, .header-actions, .header-tools { display: flex; align-items: center; }
-.site-nav { justify-content: center; gap: 4px; }
+.site-nav { justify-content: center; gap: clamp(4px, .9vw, 14px); }
+.site-nav a { gap: 6px; }
+.site-nav a > svg { flex: none; }
 .site-nav a, .account-link {
   display: inline-flex;
   align-items: center;
@@ -231,8 +233,8 @@ dialog[open]::backdrop {
 }
 .account-link > svg { display: block; color: var(--cyan); }
 .account-link:dir(rtl) > svg { transform: scaleX(-1); }
-.header-actions { justify-content: flex-end; gap: 10px; }
-.header-tools { gap: 4px; }
+.header-actions { justify-content: flex-end; gap: 14px; }
+.header-tools { gap: 10px; }
 .header-tools .icon-button { padding: 4px 6px; border-color: var(--line); }
 .header-tools .icon-button:hover { background: var(--control-hover); border-color: var(--control-line); }
 .header-actions .header-submit { white-space: nowrap; flex: none; padding-inline: 11px; }
@@ -523,11 +525,19 @@ input:user-invalid, textarea:user-invalid { border-color: var(--orange); }
   .account-link:has(> svg) { inline-size: 44px; padding: 0; }
   .account-link > svg + span { display: none; }
 }
-@media (min-width: 851px) and (max-width: 1100px) {
-  .site-nav a { font-size: .8rem; padding-inline: 6px; }
+/* Narrower desktops keep the nav on one row: tighter spacing, then an icon-only submit button. */
+@media (min-width: 851px) and (max-width: 1300px) {
+  .header-inner { gap: 12px; }
   .header-inner .brand { font-size: 27px; }
-  .header-actions .header-submit { font-size: .8rem; padding-inline: 9px; }
-  .header-actions { gap: 6px; }
+  .site-nav { gap: 4px; }
+  .site-nav a { font-size: .8rem; padding-inline: 6px; gap: 4px; }
+  .header-actions { gap: 8px; }
+  .header-tools { gap: 6px; }
+  .header-actions .header-submit { inline-size: 44px; padding: 0; }
+  .header-submit span { display: none; }
+}
+@media (min-width: 851px) and (max-width: 960px) {
+  .site-nav a > svg { display: none; }
 }
 
 :root:lang(fa) {

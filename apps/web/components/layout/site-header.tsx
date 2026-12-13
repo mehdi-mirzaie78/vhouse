@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
+import { ChatsCircleIcon, CompassIcon, HouseIcon, NewspaperIcon, PlugsConnectedIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { Plus, Search, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -16,11 +17,11 @@ import { MobileNavigation, tabRoutes } from "./mobile-navigation";
 import { AppBar } from "./app-bar";
 
 const links = [
-  ["/", "Home"],
-  ["/projects", "Products"],
-  ["/community", "Community"],
-  ["/builders", "Builders"],
-  ["/blog", "Blog"],
+  { href: "/", label: "Home", icon: HouseIcon },
+  { href: "/projects", label: "Products", icon: CompassIcon },
+  { href: "/community", label: "Community", icon: ChatsCircleIcon },
+  { href: "/builders", label: "Builders", icon: UsersThreeIcon },
+  { href: "/blog", label: "Blog", icon: NewspaperIcon },
 ];
 
 export function SiteHeader() {
@@ -40,8 +41,10 @@ export function SiteHeader() {
   const avatar = maker?.avatarMimeType
     ? `/api/makers/${encodeURIComponent(maker.handle)}/avatar?v=${revision}`
     : "";
-  const navigation = links.map(([href, label]) => (
-    <Link key={href} href={href} aria-current={path === href ? "page" : href !== "/" && path.startsWith(`${href}/`) ? "location" : undefined}>{t(label)}</Link>
+  const navigation = links.map(({ href, label, icon: Icon }) => (
+    <Link key={href} href={href} aria-current={path === href ? "page" : href !== "/" && path.startsWith(`${href}/`) ? "location" : undefined}>
+      <Icon size={17} aria-hidden />{t(label)}
+    </Link>
   ));
 
   useEffect(() => {
@@ -81,7 +84,7 @@ export function SiteHeader() {
           <nav aria-label={t("Main navigation")} className="site-nav">
             {navigation}
             <Link className="header-agent-link" href="/mcp" aria-current={path === "/mcp" ? "page" : path.startsWith("/mcp/") ? "location" : undefined}>
-              MCP
+              <PlugsConnectedIcon size={17} aria-hidden />MCP
             </Link>
           </nav>
           <div className="header-actions">

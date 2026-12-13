@@ -17,7 +17,7 @@
 .icon[data-size="sm"] { --icon-size: 40px; }
 .icon[data-size="md"] { --icon-size: 52px; }
 .icon[data-size="lg"] { --icon-size: clamp(68px, 18vw, 88px); }
-.icon img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.icon img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .icon[data-tone] {
   color: color-mix(in srgb, var(--tile) 82%, var(--ink));
   background:

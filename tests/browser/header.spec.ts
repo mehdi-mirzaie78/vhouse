@@ -32,14 +32,19 @@ for (const [locale, submit, login, profile] of [
     await expect(account).toHaveAttribute("href", "/profile");
     const photo = account.locator("img");
     await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    for (const width of [320, 390, 421, 850, 851, 1101, 1440]) {
+    for (const width of [320, 390, 421, 850, 851, 961, 1101, 1300, 1301, 1440]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(create.locator("span")).toBeVisible({ visible: width > 850 });
-      await expect(header.locator(".header-tools button:visible")).toHaveCount(3);
+      await expect(create.locator("span")).toBeVisible({ visible: width > 1300 });
+      // Phones swap the search icon for a full-width search bar.
+      await expect(header.locator(".header-tools button:visible")).toHaveCount(width > 850 ? 3 : 2);
       await expect(account).toBeInViewport({ ratio: 1 });
       await expect(create).toBeInViewport({ ratio: 1 });
       expect(await header.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
-      if (width <= 850) await expect(create).toHaveCSS("width", "44px");
+      if (width <= 1300) await expect(create).toHaveCSS("width", "44px");
+      if (width > 850) {
+        const rows = await header.locator(".site-nav a:visible").evaluateAll(links => new Set(links.map(link => link.getBoundingClientRect().top)).size);
+        expect(rows).toBe(1);
+      }
       await expect(create).toHaveCSS("height", "44px");
     }
     const previous = await photo.getAttribute("src");
@@ -61,7 +66,8 @@ test("header presses release and respect reduced motion", async ({ page }) => {
   await page.goto("/");
   const search = page.locator(".search-trigger");
   const submit = page.locator(".header-submit");
-  const nav = page.locator(".site-nav a").first();
+  // Not the current page, whose background already matches the hover colour.
+  const nav = page.locator(".site-nav a:not([aria-current])").first();
   const background = await nav.evaluate(el => getComputedStyle(el).backgroundColor);
   await nav.hover();
   await expect(nav).not.toHaveCSS("background-color", background);
