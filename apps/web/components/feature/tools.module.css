@@ -23,7 +23,8 @@
   border: 1px solid color-mix(in srgb, var(--tool-cyan) 30%, var(--line));
   border-radius: 18px;
   background:
-    linear-gradient(125deg, color-mix(in srgb, var(--tool-cyan) 12%, transparent) 38%, transparent),
+    linear-gradient(125deg, color-mix(in srgb, var(--tool-cyan) 6%, var(--surface)) 38%,
+      color-mix(in srgb, color-mix(in srgb, var(--tool-cyan) 18%, var(--surface)) 87%, transparent)),
     var(--grain);
 }
 
