@@ -10,6 +10,7 @@ const sections: [prefix: string, parent: string][] = [
   ["/builders/", "/builders"],
   ["/community/", "/community"],
   ["/setups/", "/setups"],
+  ["/tools/", "/tools"],
 ];
 
 /** Where the back button goes when this route was opened directly, with no in-app history. */

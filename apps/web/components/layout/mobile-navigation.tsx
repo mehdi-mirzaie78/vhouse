@@ -16,12 +16,12 @@ const destinations = [
 ];
 
 /** Top-level routes that show the bottom navigation. Every other route gets a back bar instead. */
-export const tabRoutes = new Set([...destinations.map(({ href }) => href), "/setups"]);
+export const tabRoutes = new Set([...destinations.map(({ href }) => href), "/setups", "/tools"]);
 
 export function MobileNavigation({ path }: { path: string }) {
   const t = useTranslator();
   const router = useRouter();
-  const activeIndex = destinations.findIndex(({ href }) => path === href || (href === "/community" && path === "/setups"));
+  const activeIndex = destinations.findIndex(({ href }) => path === href || (href === "/community" && (path === "/setups" || path === "/tools")));
   const [selectedIndex, selectTab] = useOptimistic(activeIndex);
 
   return (

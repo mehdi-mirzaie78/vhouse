@@ -36,6 +36,7 @@ export const S = {
     articles: "بلاگ و مقالات",
     projects: "پروژه‌ها",
     setups: "ستاپ‌های AI",
+    tools: "ابزارهای AI",
     users: "کاربران و سازندگان",
     rbac: "نقش‌ها و دسترسی‌ها",
     posts: "پست‌های جامعه",

@@ -42,6 +42,11 @@ function brand(tool: CatalogTool) {
     ?? brands.find(([pattern]) => pattern.test(`${tool.id} ${tool.name} ${tool.provider ?? ""}`));
 }
 
+/** The brand mark for a catalog entry, or undefined when no brand matches. */
+export function brandIconFor(tool: { id: string; name: string }) {
+  return brand(tool)?.[1];
+}
+
 function ToolIcon({ tool, kind }: { tool: CatalogTool; kind: AiToolKind }) {
   const Icon = brand(tool)?.[1] ?? kindIcons[toolKind(kind)];
   return <Icon size={17} aria-hidden />;

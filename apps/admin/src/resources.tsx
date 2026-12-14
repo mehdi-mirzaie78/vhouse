@@ -33,6 +33,7 @@ const lazyNamed = <T extends Record<K, ComponentType<any>>, K extends string>(
 const ArticlesPage = lazyNamed(() => import("./pages/articles"), "ArticlesPage");
 const ProjectsPage = lazyNamed(() => import("./pages/projects"), "ProjectsPage");
 const SetupsPage = lazyNamed(() => import("./pages/setups"), "SetupsPage");
+const ToolsPage = lazyNamed(() => import("./pages/tools"), "ToolsPage");
 const UsersPage = lazyNamed(() => import("./pages/users"), "UsersPage");
 const RbacPage = lazyNamed(() => import("./pages/rbac"), "RbacPage");
 const PostsPage = lazyNamed(() => import("./pages/posts"), "PostsPage");
@@ -106,6 +107,14 @@ export const RESOURCE_ENTRIES: ResourceEntry[] = [
     icon: <BulbOutlined />,
     domain: "content",
     element: <SetupsPage />,
+  },
+  {
+    name: "tools",
+    path: "/tools",
+    label: S.nav.tools,
+    icon: <ToolOutlined />,
+    domain: "content",
+    element: <ToolsPage />,
   },
   {
     name: "users",

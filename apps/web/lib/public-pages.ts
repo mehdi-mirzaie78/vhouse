@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Setup } from "./setups";
+import type { Tool } from "./tools";
 import type { MakerPageData, Post, Project } from "./types";
 
 const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:4000";
@@ -36,3 +37,6 @@ export const getPostPage = cache((id: string) =>
 
 export const getSetupPage = cache((id: string) =>
   getPageData<Setup>(`/setups/${encodeURIComponent(id)}`));
+
+export const getToolPage = cache((slug: string) =>
+  getPageData<Tool>(`/tools/${encodeURIComponent(slug)}`));

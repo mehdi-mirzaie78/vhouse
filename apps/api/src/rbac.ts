@@ -20,7 +20,7 @@ export type PermissionDomain = "system" | "content" | "community" | "growth" | "
 export interface PermissionDefinition {
   key: string;
   resource: string;
-  action: "access" | "read" | "create" | "update" | "delete" | "manage" | "admin";
+  action: "access" | "read" | "create" | "update" | "delete" | "manage" | "admin" | "moderate";
   domain: PermissionDomain;
   label: string;
   description: string;
@@ -283,6 +283,31 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
   },
 
   {
+    key: "tools.read",
+    resource: "tools",
+    action: "read",
+    domain: "content",
+    label: "مشاهده ابزارهای هوش مصنوعی",
+    description: "مشاهده ابزارهای ثبت‌شده، صف بررسی و وضعیت تأیید آن‌ها",
+  },
+  {
+    key: "tools.create",
+    resource: "tools",
+    action: "create",
+    domain: "content",
+    label: "ایجاد ابزار",
+    description: "افزودن ابزار جدید به فهرست ابزارهای جامعه",
+  },
+  {
+    key: "tools.moderate",
+    resource: "tools",
+    action: "moderate",
+    domain: "content",
+    label: "بررسی و تأیید ابزارها",
+    description: "تأیید یا رد ابزارهایی که اعضا برای فهرست ثبت کرده‌اند",
+  },
+
+  {
     key: "groups.read",
     resource: "groups",
     action: "read",
@@ -528,6 +553,7 @@ export const SYSTEM_ROLES: readonly SystemRoleSeed[] = [
       "posts.update",
       "projects.read",
       "setups.read",
+      "tools.read",
     ],
   },
   {
