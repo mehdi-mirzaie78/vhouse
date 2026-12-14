@@ -22,7 +22,7 @@ import { articleInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
 import { PERMISSION_CATALOG, RbacService, normalizePermissions } from "./rbac";
 import { setupInput } from "./setups";
-import { toolCategory, toolStatus } from "./tools";
+import { createTool, findDuplicateTool, toolCategory, toolPatchInput, toolStatus } from "./tools";
 import { tehranDay } from "./time";
 import { availability, category, postKind, read, registration, stage } from "./validation";
 import type { Prisma } from "./generated/prisma/client";
@@ -126,6 +126,8 @@ const adminSetupPatchSchema = setupInput
 const adminToolPatchSchema = z.object({
   status: toolStatus,
 });
+
+const adminToolCreateStatus = z.object({ status: toolStatus.default("approved") });
 
 const adminReportPatchSchema = z.object({
   resolved: z.boolean().default(true),
@@ -990,6 +992,28 @@ export class AdminService {
     });
     if (!tool) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
     return tool;
+  }
+
+  // Admin-created tools skip the review queue unless a status is given.
+  async createTool(authorId: string, rawInput: unknown) {
+    const { status } = read(adminToolCreateStatus, { status: (rawInput as { status?: unknown } | null)?.status });
+    const created = await createTool(this.db, authorId, rawInput, status);
+    return this.getTool(created.id);
+  }
+
+  async updateTool(id: string, rawInput: unknown) {
+    const existing = await this.db.tool.findUnique({ where: { id }, select: { id: true, name: true, website: true } });
+    if (!existing) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
+    const { catalogId, ...data } = read(toolPatchInput, rawInput);
+    if (data.name !== undefined || data.website !== undefined) {
+      const duplicate = await findDuplicateTool(this.db, data.name ?? existing.name, data.website ?? existing.website, id);
+      if (duplicate) throw new ConflictException({ message: "This tool is already listed or waiting for review.", slug: duplicate.slug });
+    }
+    return this.db.tool.update({
+      where: { id },
+      data: { ...data, ...(catalogId === undefined ? {} : { catalogId: catalogId || null }) },
+      include: { submitter: { select: makerSelect } },
+    });
   }
 
   async moderateTool(id: string, rawInput: unknown) {

@@ -242,6 +242,67 @@ test('Multi-role RBAC, full Admin REST API, and role-scoped site-wide Admin MCP'
   assert.equal(fetchedMcpBlog.status, 200);
   assert.equal((await fetchedMcpBlog.json()).title, 'مقاله بلاگ منتشرشده با MCP');
 
+  // Tools directory through admin MCP: create (approved), reject duplicates, edit, moderate.
+  for (const expected of ['admin_list_tools', 'admin_get_tool', 'admin_create_tool', 'admin_update_tool', 'admin_moderate_tool']) {
+    assert.ok(superTools.includes(expected), `super_admin MCP must expose ${expected}`);
+  }
+  const toolText = (result: Awaited<ReturnType<typeof superMcp.callTool>>) =>
+    JSON.parse((result.content as { type: string; text: string }[])[0].text);
+  const mcpTool = await superMcp.callTool({
+    name: 'admin_create_tool',
+    arguments: {
+      name: 'MCP Test Agent',
+      tagline: 'ایجنت آزمایشی که از طریق MCP اضافه شده است',
+      description: 'ابزاری نمونه برای آزمودن افزودن ابزار از طریق ابزارهای ادمین MCP.',
+      website: 'https://github.com/example/mcp-test-agent',
+      category: 'cli',
+      tags: ['open_source'],
+      pricing: 'open_source',
+      catalogId: 'harness/claude-code',
+    },
+  });
+  assert.ok(!mcpTool.isError, JSON.stringify(mcpTool));
+  const createdTool = toolText(mcpTool);
+  assert.equal(createdTool.status, 'approved');
+  assert.equal(createdTool.worksFromIran, 'unknown');
+  const publicTool = await request(`/tools/${createdTool.slug}`);
+  assert.equal(publicTool.status, 200);
+
+  const duplicateTool = await superMcp.callTool({
+    name: 'admin_create_tool',
+    arguments: {
+      name: 'mcp-test-agent', tagline: 'نام تکراری که باید رد شود', description: 'این ابزار نام تکراری دارد و نباید ثبت شود.',
+      website: 'https://other.example.test', category: 'cli', pricing: 'free',
+    },
+  });
+  assert.ok(duplicateTool.isError, 'duplicate tool names are rejected');
+
+  const updatedTool = await superMcp.callTool({
+    name: 'admin_update_tool',
+    arguments: { id: createdTool.id, data: { worksFromIran: 'yes', pricing: 'freemium' } },
+  });
+  assert.ok(!updatedTool.isError, JSON.stringify(updatedTool));
+  const afterUpdate = toolText(updatedTool);
+  assert.equal(afterUpdate.worksFromIran, 'yes');
+  assert.equal(afterUpdate.pricing, 'freemium');
+  assert.equal(afterUpdate.persianSupport, 'unknown', 'omitted fields keep their values');
+  assert.equal(afterUpdate.catalogId, 'harness/claude-code');
+
+  const pendingTool = toolText(await superMcp.callTool({
+    name: 'admin_create_tool',
+    arguments: {
+      name: 'Queued Builder', tagline: 'ابزاری که در صف بررسی می‌ماند', description: 'این ابزار با وضعیت در انتظار ساخته می‌شود تا تأیید شود.',
+      website: 'https://queued-builder.example.test', category: 'app_builder', tags: ['web'], pricing: 'freemium', status: 'pending',
+    },
+  }));
+  assert.equal(pendingTool.status, 'pending');
+  assert.equal((await request(`/tools/${pendingTool.slug}`)).status, 404);
+  const queue = toolText(await superMcp.callTool({ name: 'admin_list_tools', arguments: {} }));
+  assert.ok(queue.data.some((tool: { id: string }) => tool.id === pendingTool.id));
+  const approved = await superMcp.callTool({ name: 'admin_moderate_tool', arguments: { id: pendingTool.id, status: 'approved' } });
+  assert.ok(!approved.isError, JSON.stringify(approved));
+  assert.equal((await request(`/tools/${pendingTool.slug}`)).status, 200);
+
   const mcpAssignRes = await superMcp.callTool({
     name: 'admin_set_user_roles',
     arguments: {
@@ -263,6 +324,7 @@ test('Multi-role RBAC, full Admin REST API, and role-scoped site-wide Admin MCP'
   assert.ok(!scopedTools.includes('admin_set_user_roles'));
   assert.ok(!scopedTools.includes('admin_delete_project'));
   assert.ok(!scopedTools.includes('admin_send_newsletter_issue'));
+  assert.ok(!scopedTools.includes('admin_create_tool'));
 
   const scopedSave = await scopedMcp.callTool({
     name: 'admin_save_article',

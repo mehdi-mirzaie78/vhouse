@@ -25,19 +25,34 @@ const webLink = z.string().trim().max(2048).refine((value) => {
   }
 }, "Enter a full HTTP or HTTPS link.");
 
-export const toolInput = z.object({
+export { toolTag, toolPricing, iranAnswer };
+
+const toolFields = {
   name: z.string().trim().min(2).max(60),
   tagline: z.string().trim().min(8).max(140),
   description: z.string().trim().min(20).max(2000),
   website: webLink,
   category: toolCategory,
-  tags: z.array(toolTag).max(7).transform((items) => [...new Set(items)]).default([]),
+  tags: z.array(toolTag).max(7).transform((items) => [...new Set(items)]),
   pricing: toolPricing,
+  worksFromIran: iranAnswer,
+  iranPayment: iranAnswer,
+  persianSupport: iranAnswer,
+  catalogId: catalogHarnessId.or(z.literal("")),
+};
+
+export const toolInput = z.object({
+  ...toolFields,
+  tags: toolFields.tags.default([]),
   worksFromIran: iranAnswer.default("unknown"),
   iranPayment: iranAnswer.default("unknown"),
   persianSupport: iranAnswer.default("unknown"),
-  catalogId: catalogHarnessId.or(z.literal("")).default(""),
+  catalogId: toolFields.catalogId.default(""),
 });
+
+// Edits carry no defaults, so omitted fields keep their stored values.
+export const toolPatchInput = z.object(toolFields).partial()
+  .refine((patch) => Object.keys(patch).length > 0, "Send at least one field to change.");
 
 // Names compare case-insensitively without spaces or punctuation, so "Claude Code" and "claude-code" match.
 function normalizedName(value: string) {
@@ -75,6 +90,35 @@ async function uniqueSlug(database: Database, base: string) {
     slug = `${base}-${suffix}`;
   }
   return slug;
+}
+
+const duplicateMessage = "This tool is already listed or waiting for review.";
+
+// Finds an existing tool with the same normalized name or website key, ignoring `excludeId`.
+export async function findDuplicateTool(database: Database, name: string, website: string, excludeId?: string) {
+  const key = normalizedName(name);
+  const site = websiteKey(website);
+  const existing = await database.tool.findMany({ select: { id: true, slug: true, name: true, website: true } });
+  return existing.find((tool) => tool.id !== excludeId &&
+    (normalizedName(tool.name) === key || (site !== "" && websiteKey(tool.website) === site)));
+}
+
+// Shared by member submissions (pending) and admin creation (usually approved).
+export async function createTool(database: Database, submitterId: string, body: unknown, status: z.infer<typeof toolStatus>) {
+  const data = read(toolInput, body);
+  const duplicate = await findDuplicateTool(database, data.name, data.website);
+  if (duplicate) throw new ConflictException({ message: duplicateMessage, slug: duplicate.slug });
+
+  const slug = await uniqueSlug(database, slugBase(data.name));
+  try {
+    return await database.tool.create({
+      data: { ...data, slug, catalogId: data.catalogId || null, status, submitterId },
+      select: { id: true, slug: true, status: true },
+    });
+  } catch (error) {
+    if (isConflict(error)) throw new ConflictException(duplicateMessage);
+    throw error;
+  }
 }
 
 function tagList(value: unknown) {
@@ -207,25 +251,8 @@ export class ToolsController {
   @Post()
   async create(@Body() body: unknown, @Req() request: Request) {
     const user = await this.auth.require(request);
-    const data = read(toolInput, body);
-    const key = normalizedName(data.name);
-    const site = websiteKey(data.website);
-    const existing = await this.database.tool.findMany({ select: { slug: true, name: true, website: true } });
-    const duplicate = existing.find((tool) => normalizedName(tool.name) === key || (site !== "" && websiteKey(tool.website) === site));
-    if (duplicate) {
-      throw new ConflictException({ message: "This tool is already listed or waiting for review.", slug: duplicate.slug });
-    }
-
-    const slug = await uniqueSlug(this.database, slugBase(data.name));
-    try {
-      return await this.database.tool.create({
-        data: { ...data, slug, catalogId: data.catalogId || null, status: "pending", submitterId: user.id },
-        select: { slug: true, status: true },
-      });
-    } catch (error) {
-      if (isConflict(error)) throw new ConflictException("This tool is already listed or waiting for review.");
-      throw error;
-    }
+    const { slug, status } = await createTool(this.database, user.id, body, "pending");
+    return { slug, status };
   }
 
   @Put(":slug/vote")
