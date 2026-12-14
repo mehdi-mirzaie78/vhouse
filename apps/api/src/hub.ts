@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { Auth } from './auth';
+import { validBlogMarkdown } from './blog-markdown';
 import { Database, makerSelect } from './database';
 import { RbacService } from './rbac';
 import { read } from './validation';
@@ -13,7 +14,35 @@ const bodyText = z.string().trim().min(2).max(12000);
 const slug = z.string().regex(/^[a-z0-9-]{2,100}$/);
 const email = z.email().max(254).transform(v => v.toLowerCase());
 const httpUrl = z.string().max(2048).refine(v => { try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password; } catch { return false; } }, 'Use an HTTP(S) URL.');
-export const articleInput = z.object({ slug, title: short, summary: z.string().trim().min(8).max(600), body: bodyText, kind: z.enum(['blog', 'story', 'idea', 'podcast', 'guide']), premium: z.boolean().default(false), featured: z.boolean().default(false), published: z.boolean().default(false), audioUrl: z.union([httpUrl, z.literal('')]).default(''), projectSlug: z.string().max(120).default('') });
+const articleFields = z.object({
+  slug, title: short, summary: z.string().trim().min(8).max(600), body: bodyText,
+  kind: z.enum(['blog', 'story', 'idea', 'podcast', 'guide']),
+  premium: z.boolean(), featured: z.boolean(), published: z.boolean(),
+  audioUrl: z.union([httpUrl, z.literal('')]), projectSlug: z.string().max(120),
+});
+
+function validArticleBody(article: { kind: string; body: string }) {
+  return article.kind !== 'blog' || (article.body.length <= 12000 && validBlogMarkdown(article.body));
+}
+const blogError = { path: ['body'], message: 'Blog body must contain readable Markdown with supported formatting and safe HTTP(S) links.' };
+
+export const articleInput = articleFields.extend({
+  premium: articleFields.shape.premium.default(false),
+  featured: articleFields.shape.featured.default(false),
+  published: articleFields.shape.published.default(false),
+  audioUrl: articleFields.shape.audioUrl.default(''),
+  projectSlug: articleFields.shape.projectSlug.default(''),
+}).refine(validArticleBody, blogError);
+
+// Partial updates must not apply create defaults or rewrite legacy bodies on a flag change.
+export function articlePatchInput(existing: { kind: string; body: string }) {
+  return articleFields.partial()
+    .refine(v => Object.values(v).some(item => item !== undefined), { error: 'حداقل یک فیلد برای ویرایش مقاله ارسال کنید.' })
+    .refine(v => {
+      if (v.body === undefined && (v.kind === undefined || v.kind === existing.kind)) return true;
+      return validArticleBody({ kind: v.kind ?? existing.kind, body: v.body ?? existing.body });
+    }, blogError);
+}
 
 @Controller('hub')
 export class HubController {

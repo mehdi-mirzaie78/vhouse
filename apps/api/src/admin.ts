@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Inject,
   Injectable,
@@ -18,7 +19,7 @@ import {
 import type { Request } from "express";
 import { z } from "zod";
 import { Database, isConflict, makerSelect } from "./database";
-import { articleInput } from "./hub";
+import { articleInput, articlePatchInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
 import { PERMISSION_CATALOG, RbacService, normalizePermissions } from "./rbac";
 import { setupInput } from "./setups";
@@ -69,12 +70,6 @@ const adminProjectUpdateSchema = z
   })
   .refine((v) => Object.values(v).some((item) => item !== undefined), {
     error: "حداقل یک فیلد برای ویرایش پروژه ارسال کنید.",
-  });
-
-const adminArticlePatchSchema = articleInput
-  .partial()
-  .refine((v) => Object.values(v).some((item) => item !== undefined), {
-    error: "حداقل یک فیلد برای ویرایش مقاله ارسال کنید.",
   });
 
 const adminPostCreateSchema = z.object({
@@ -681,22 +676,29 @@ export class AdminService {
       });
       if (!linked) throw new BadRequestException("پروژه متصل‌شده پیدا نشد.");
     }
-    return this.db.article.upsert({
-      where: { slug: data.slug },
-      create: { ...data, authorId },
-      update: data,
-      include: { author: { select: makerSelect } },
-    });
+    const create = { ...data, authorId };
+    const include = { author: { select: makerSelect } };
+    const access = await this.rbac.getUserAccess(authorId);
+    if (this.rbac.hasPermission(access, "articles.update")) {
+      return this.db.article.upsert({ where: { slug: data.slug }, create, update: data, include });
+    }
+    // Let the unique constraint handle races between create-only writers.
+    try {
+      return await this.db.article.create({ data: create, include });
+    } catch (error) {
+      if (isConflict(error)) throw new ForbiddenException("مجوز لازم برای ویرایش مقاله موجود را ندارید.");
+      throw error;
+    }
   }
 
   async updateArticle(idOrSlug: string, rawInput: unknown) {
     const existing = await this.db.article.findFirst({
       where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
-      select: { id: true },
+      select: { id: true, kind: true, body: true },
     });
     if (!existing) throw new NotFoundException("مقاله مورد نظر پیدا نشد.");
 
-    const data = read(adminArticlePatchSchema, rawInput);
+    const data = read(articlePatchInput(existing), rawInput);
     if (data.projectSlug) {
       const linked = await this.db.project.findUnique({
         where: { slug: data.projectSlug },
@@ -707,11 +709,15 @@ export class AdminService {
 
     try {
       return await this.db.article.update({
-        where: { id: existing.id },
+        // Recheck the inputs used to validate a partial body or kind change.
+        where: data.body !== undefined || data.kind !== undefined ? existing : { id: existing.id },
         data,
         include: { author: { select: makerSelect } },
       });
     } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2025") {
+        throw new ConflictException("مقاله تغییر کرده است. صفحه را تازه کنید.");
+      }
       if (isConflict(error)) throw new ConflictException("مقاله‌ای با این نشانی (slug) وجود دارد.");
       throw error;
     }
