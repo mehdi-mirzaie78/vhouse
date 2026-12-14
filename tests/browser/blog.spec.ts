@@ -28,10 +28,56 @@ test("blog direction, line breaks and localized navigation at phone width", asyn
     await expect(article.locator("blockquote")).toHaveCSS("direction", "rtl");
     await expect(article.locator("a")).toHaveAttribute("href", "https://example.org/notes");
     await expect(article.locator("pre")).toHaveCSS("direction", "ltr");
+    await expect(article.getByRole("button", { name: prefix ? "Copy code" : "کپی کد" })).toBeVisible();
     await expect(page.getByText("Darya", { exact: true })).toBeVisible();
     await expect(page.locator(`a[href="${prefix}/projects/sample"]`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
+});
+
+test("blog code keeps its text, switches colors and copies only the selected block", async ({ page }) => {
+  const source = 'const text = "<b>می‌نویسم</b>";\n\n  // مثال  ';
+  const body = ["```js\n" + source + "\n```", "```unknown\nsecond\n```", "Inline `example`."].join("\n\n");
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { document.body.dataset.copied = text; } },
+    });
+  });
+  await page.route("**/api/hub/articles/release-notes", route => route.fulfill({ json: { ...post, body } }));
+  await page.goto("/en/blog/release-notes");
+  const article = page.locator("main article");
+  const blocks = article.locator("figure");
+  await expect(blocks).toHaveCount(2);
+  const code = blocks.first().locator("code");
+  const keyword = code.locator("span").first();
+  await expect(keyword).toBeVisible({ timeout: 15000 });
+  expect(await code.textContent()).toBe(source);
+  await expect(code.locator("b")).toHaveCount(0);
+  await expect(blocks.last().locator("code")).toHaveText("second");
+  await expect(blocks.last().locator("code span")).toHaveCount(0);
+  const dark = await keyword.evaluate(el => getComputedStyle(el).color);
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  await expect(keyword).not.toHaveCSS("color", dark);
+  expect(await code.textContent()).toBe(source);
+  await blocks.first().getByRole("button", { name: "Copy code" }).press("Enter");
+  await expect(blocks.first().getByRole("button")).toHaveAccessibleName("Copied");
+  expect(await page.locator("body").getAttribute("data-copied")).toBe(source);
+  await blocks.last().getByRole("button", { name: "Copy code" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", "second");
+});
+
+test("denied clipboard access leaves the code available to copy manually", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => { throw new Error("Denied"); } },
+    });
+  });
+  await page.route("**/api/hub/articles/release-notes", route => route.fulfill({ json: post }));
+  await page.goto("/en/blog/release-notes");
+  const block = page.locator("main article figure");
+  await block.getByRole("button", { name: "Copy code" }).click();
+  await expect(block.getByRole("alert")).toContainText("Select and copy");
+  await expect(block.locator("code")).toHaveText("example".repeat(50));
 });
 
 test("shared article routes keep non-blog content literal and locked bodies hidden", async ({ page }) => {

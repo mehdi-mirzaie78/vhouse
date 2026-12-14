@@ -12,7 +12,10 @@ import type { Maker } from '../../lib/types';
 import { PostEditor } from '../feature/forms';
 import s from './hub.module.css';
 
-const ArticleMarkdown = dynamic(() => import('./article-markdown').then(module => module.ArticleMarkdown));
+const ArticleMarkdown = dynamic(() => import('./article-markdown')
+  .then(module => module.ArticleMarkdown)
+  // Keep the article readable as escaped text if a reader chunk fails to load.
+  .catch(() => function PlainArticle({ body }: { body: string }) { return <>{body}</>; }));
 
 type Member = Maker & { id?: string; editor?: boolean; subscription?: {status: string; expiresAt: string} | null };
 type FeedPost = { id: string; title: string; body: string; kind: string; createdAt: string; maker: Maker; votes: number; voted: boolean; saved: boolean; featured: boolean; hidden?: boolean; replyCount: number; group?: {name:string;slug:string} | null; project?: {name:string;slug:string} | null };

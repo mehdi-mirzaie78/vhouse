@@ -4,6 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { validBlogMarkdown } from '../apps/api/src/blog-markdown';
 import { ArticleMarkdown } from '../apps/web/components/hub/article-markdown';
+import { codeLanguage } from '../apps/web/components/hub/article-code';
+import { highlightCode } from '../apps/web/components/hub/code-highlight';
 
 const render = (body: string) => renderToStaticMarkup(<ArticleMarkdown body={body} />);
 
@@ -44,7 +46,26 @@ test('plain lines, escaped punctuation, code and mixed scripts remain readable',
   assert.match(html, /## Notes/);
   assert.match(html, /a &lt; b/);
   assert.match(html, /<p dir="rtl">دستور <code dir="ltr">npm install/);
-  assert.match(html, /<pre dir="ltr"><code dir="ltr">const text = .*&lt;b&gt;سلام/);
+  assert.match(html, /<pre dir="ltr"[^>]*><code dir="ltr">const text = .*&lt;b&gt;سلام/);
+  assert.match(html, /<bdi>JavaScript<\/bdi>/);
+  assert.equal(html.match(/<button /g)?.length, 1);
+});
+
+test('only known fence languages load and Shiki preserves the literal source in both themes', async () => {
+  assert.equal(codeLanguage('JS'), 'javascript');
+  assert.equal(codeLanguage('ts'), 'typescript');
+  assert.equal(codeLanguage('py'), 'python');
+  for (const tag of ['', 'unknown', 'constructor', '__proto__', '../../javascript']) {
+    assert.equal(codeLanguage(tag), undefined);
+    const html = render('```' + tag + '\n<b>سلام</b>\n```');
+    assert.match(html, /<code dir="ltr">&lt;b&gt;سلام&lt;\/b&gt;<\/code>/);
+    assert.doesNotMatch(html, /<b>|language-/);
+  }
+  const source = 'const text = "<b>می‌نویسم</b>";\n\n  // مثال  \n';
+  const lines = await highlightCode(source, 'javascript');
+  assert.equal(lines.map(line => line.map(token => token.content).join('')).join('\n'), source);
+  const { dark, light } = lines[0][0].variants;
+  assert.ok(dark.color && light.color && dark.color !== light.color);
 });
 
 test('unsafe and unsupported sources fail validation and legacy rows render as escaped text', () => {

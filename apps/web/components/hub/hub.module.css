@@ -46,8 +46,15 @@
 .markdown blockquote { margin-inline: 0; border-inline-start: 3px solid var(--lime); padding-inline-start: 1em; }
 .markdown a { color: var(--lime); text-decoration: underline; text-underline-offset: .2em; }
 .markdown code { unicode-bidi: isolate; font: .9em/1.6 var(--mono); background: var(--surface); border-radius: 4px; padding: .1em .3em; }
-.markdown pre { white-space: pre; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1em; }
+.markdown figure { margin: 1.25em 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.markdown figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5em; padding: 4px 6px 4px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .875rem; }
+.markdown figcaption button { padding-inline: 10px; border-color: transparent; color: var(--muted); }
+.markdown figcaption button:is(:hover, :focus-visible) { background: var(--control-hover); color: var(--lime); }
+.markdown figure [role="alert"] { margin: .5em 1em; color: var(--orange); }
+.markdown pre { white-space: pre; overflow-x: auto; margin: 0; padding: 1em; }
 .markdown pre code { padding: 0; }
+.markdown pre span { color: var(--code-dark, var(--ink)); }
+:global([data-theme="light"]) .markdown pre span { color: var(--code-light, var(--ink)); }
 .actions > :global(.button) { max-inline-size: 100%; min-inline-size: 0; white-space: normal; overflow-wrap: anywhere; text-align: start; }
 .form { padding: clamp(16px, 3vw, 24px); margin-block: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .form label { line-height: 1.75; }
