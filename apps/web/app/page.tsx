@@ -1,6 +1,7 @@
 import { getTranslator } from "../lib/locale-server";
-import Link from "next/link";
+import Link from "../components/ui/locale-link";
 import { ArrowDown, ArrowRight, ArrowUpRight, HandHelping, MessageCircle, Users } from "lucide-react";
+import { RocketLaunchIcon, SparkleIcon } from "@phosphor-icons/react/dist/ssr";
 import { HomeCommunity } from "../components/hub/hub";
 import { Orbit } from "../components/home/orbit";
 import { LaunchFeed } from "../components/home/launch-feed";
@@ -46,10 +47,10 @@ export default async function Home() {
             {t("Build it. Ship it.")}
             <span className={styles.heroTyping}><span>{t("Build together.")}</span></span>
           </h1>
-          <p className={styles.intro}>{t("A community for independent makers in Iran.")}</p>
+          <p className={styles.intro}>{t("Home for Iran's independent makers: build, share your ideas and get help when you're stuck.")}</p>
           <div className={styles.heroActions}>
-            <Link className={`button primary ${styles.heroButton}`} href="/submit">{t("List a product")} <ArrowUpRight size={19} aria-hidden /></Link>
-            <Link className={`button ${styles.agentHeroButton}`} href="/mcp">MCP</Link>
+            <Link className={`button primary ${styles.heroButton}`} href="/submit"><RocketLaunchIcon size={19} weight="fill" aria-hidden /><span>{t("Launch your project")}</span></Link>
+            <Link className={`button ${styles.agentHeroButton}`} href="/mcp"><SparkleIcon size={18} weight="fill" aria-hidden /><span>{t("Build with AI")}</span><bdi dir="ltr" className={styles.mcpTag}>MCP</bdi></Link>
           </div>
           <SocialLinks variant="hero" label={t("Social links")} telegramAction={t("Join the Telegram group now")} />
           <a className={styles.heroLaunchLink} href="#launches">{t("This week's launches")} <ArrowDown size={16} aria-hidden /></a>

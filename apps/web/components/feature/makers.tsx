@@ -3,9 +3,10 @@
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { ArrowUpRight, FolderOpen, Handshake, Layers, MessageSquare, Pencil, Search, Sparkles, UserRound } from "lucide-react";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useState } from "react";
 import { availabilityLabels, postTopicLabels, type Maker, type MakerPageData, type PostKind } from "../../lib/types";
+import { compareProjectRank } from "../../lib/project-ranking";
 import { textDirection } from "../../lib/text-direction";
 import { LoadError, Back, isApiStatus, normalizeSearch, MakerAvatar, ProjectCard, Status, useResource } from "./shared";
 import { ProjectGrid } from "./project-grid";
@@ -111,7 +112,8 @@ export function MakerDetail({ handle, initialMaker }: { handle: string; initialM
     );
   }
 
-  const { projects, posts } = maker;
+  const { posts } = maker;
+  const projects = maker.projects.map((project) => ({ ...project, ...votes[project.slug] })).sort(compareProjectRank);
   const skills = [...new Set(maker.skills?.split(/[,،\n]+/).map((skill) => skill.trim()).filter(Boolean))];
   const available = maker.availability && maker.availability !== "not_looking" ? maker.availability : null;
   const hasCollaboration = skills.length > 0 || Boolean(maker.lookingFor?.trim());
@@ -133,7 +135,7 @@ export function MakerDetail({ handle, initialMaker }: { handle: string; initialM
           </div>
           {available && <span className={featureStyles.availabilityBadge}>{t(availabilityLabels[available])}</span>}
           {maker.bio && <p className={styles.profileBio} dir={textDirection(maker.bio)}>{maker.bio}</p>}
-          <ProfileSocial handle={handle} viewer={session.data} contactUrl={maker.contactUrl}
+          <ProfileSocial handle={handle} viewer={session.data} contactUrl={maker.contactUrl} socialLinks={maker.socialLinks}
             ownActions={ownProfile && <>
               <Link className="button primary" href="/profile/edit"><Pencil size={16} aria-hidden />{t("Edit profile")}</Link>
               <Link className="button" href="/submit">{t("List a product")}</Link>
@@ -151,7 +153,7 @@ export function MakerDetail({ handle, initialMaker }: { handle: string; initialM
             {projects.length > 0 && <section id="maker-projects" aria-labelledby="maker-projects-title" tabIndex={-1}>
               <h2 id="maker-projects-title" className={styles.sectionTitle}>{t("Projects")}</h2>
               <ProjectGrid key={handle} projects={projects} renderCard={(project) => (
-                <ProjectCard project={{ ...project, ...votes[project.slug] }} headingLevel={3}
+                <ProjectCard project={project} headingLevel={3}
                   onVote={(result) => setVotes((last) => ({ ...last, [project.slug]: result }))} />
               )} />
             </section>}

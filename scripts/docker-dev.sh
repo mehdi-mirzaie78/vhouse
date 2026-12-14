@@ -8,7 +8,10 @@ case "${1:-up}" in
     "${dev[@]}" up --build -d --wait --wait-timeout 300
     # Verify the same-origin proxy, not just each process in isolation.
     "${dev[@]}" exec -T web node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>{if(!r.ok)throw Error('API proxy returned '+r.status);console.log('Frontend → vhouse API → PostgreSQL: ready')}).catch(e=>{console.error(e.message);process.exit(1)})"
-    echo "Open http://localhost:${WEB_PORT:-3100}"
+    "${dev[@]}" exec -T admin node -e "fetch('http://127.0.0.1:3002/api/health').then(r=>{if(!r.ok)throw Error('Admin API proxy returned '+r.status);console.log('Admin Panel → vhouse API → PostgreSQL: ready')}).catch(e=>{console.error(e.message);process.exit(1)})"
+    echo "Web:   http://localhost:${WEB_PORT:-3100}"
+    echo "Admin: http://localhost:${ADMIN_PORT:-3102}"
+    echo "API:   http://localhost:${API_PORT:-4200}"
     ;;
   down)
     "${dev[@]}" down

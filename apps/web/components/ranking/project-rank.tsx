@@ -1,10 +1,11 @@
 "use client";
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
+import { Flame, Medal } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { motion, useAnimationControls, useReducedMotion } from "motion/react";
-import { PiCrownSimpleFill, PiMedalFill, PiFireFill, PiLightningFill, PiPlantFill, PiRocketLaunchFill } from "react-icons/pi";
 import { getProjectLevel } from "../../lib/project-ranking";
+import { TierGlyph } from "./tier-glyph";
 
 import styles from "./ranking.module.css";
 
@@ -16,9 +17,7 @@ const tierMotion = [
   { scale: [1, 1.3, 1.08, 1], rotate: [0, -13, 8, 0], y: [0, -8, -3, 0] },
 ];
 
-const tierIcons = [PiPlantFill, PiLightningFill, PiMedalFill, PiRocketLaunchFill, PiCrownSimpleFill] as const;
-
-export function ProjectRank({ votes, rank, hot, weekly }: {
+export function CardRank({ votes, rank, hot, weekly }: {
   votes: number;
   rank?: number;
   hot?: boolean;
@@ -27,7 +26,20 @@ export function ProjectRank({ votes, rank, hot, weekly }: {
   const { formatNumber } = useFormats();
   const t = useTranslator();
   const tier = getProjectLevel(votes);
-  const Icon = tierIcons[tier.level - 1];
+  return (
+    <span className={styles.compactRank} aria-live="polite">
+      <Medal size={15} aria-hidden />
+      {rank !== undefined && <span><span className={styles.rankLabel}>{t("Rank")} </span>{weekly ? t("Weekly") : t("Overall")} <bdi>{formatNumber(rank)}</bdi></span>}
+      <span className={rank !== undefined ? styles.visuallyHidden : undefined}>{t(tier.name)} · {t("Level")} {formatNumber(tier.level)}</span>
+      {hot && <span title={t("Trending")}><Flame size={15} aria-hidden /><span className={styles.visuallyHidden}>{t("Trending")}</span></span>}
+    </span>
+  );
+}
+
+export function ProjectRank({ votes }: { votes: number }) {
+  const { formatNumber } = useFormats();
+  const t = useTranslator();
+  const tier = getProjectLevel(votes);
   const previous = useRef(tier.level);
   const animation = useAnimationControls();
   const reducedMotion = useReducedMotion();
@@ -45,7 +57,7 @@ export function ProjectRank({ votes, rank, hot, weekly }: {
   return (
     <div className={styles.tierRow} data-tier={tier.level}>
       <motion.span className={styles.tierEmblem} animate={animation} aria-hidden="true">
-        <Icon size={19} />
+        <TierGlyph level={tier.level} size={20} />
       </motion.span>
       <span className={styles.tierIdentity} aria-live="polite">
         <span className={styles.tierName}>{t(tier.name)}</span>
@@ -54,8 +66,6 @@ export function ProjectRank({ votes, rank, hot, weekly }: {
       <span className={styles.tierSteps} aria-hidden="true">
         {Array.from({ length: 5 }, (_, index) => <i key={index} data-active={index < tier.level || undefined} />)}
       </span>
-      {rank !== undefined && <span className={styles.rank}>{t("Rank")} {weekly ? t("Weekly") : t("Overall")} <bdi>{formatNumber(rank)}</bdi></span>}
-      {hot && <span className={styles.hot} title={t("Trending")}><PiFireFill size={18} aria-hidden /><span className={styles.visuallyHidden}>{t("Trending")}</span></span>}
     </div>
   );
 }

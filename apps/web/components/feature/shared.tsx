@@ -2,28 +2,28 @@
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname } from "../../lib/locale-navigation";
 import { AgentHint } from "./agent-hint";
 import { agentTaskForPath, type AgentTask } from "../../lib/agent-tasks";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpRight, ChevronDown, CircleDot, Code2, Gamepad2, Globe, Smartphone } from "lucide-react";
+import { ArrowLeft, ChevronDown, Code2 } from "lucide-react";
+import { ArrowFatUpIcon, ArrowUpRightIcon, ChatCircleIcon, CircleNotchIcon, FlaskIcon, GitBranchIcon, HammerIcon, LightbulbIcon, RocketLaunchIcon, TrendUpIcon, TrophyIcon, type Icon } from "@phosphor-icons/react";
 import { Popover } from "radix-ui";
 import { demoAvatar } from "../../lib/demo-projects";
-import { DemoCardStats } from "./project-demo";
-import { hasProjectEstimates, ProjectEstimates } from "./project-estimates";
-import { PiArrowFatUp, PiArrowFatUpFill } from "react-icons/pi";
 import { api } from "../../lib/api";
 import { getProjectLevel } from "../../lib/project-ranking";
 import { categoryLabels, projectKindLabels, projectOwners, stageLabels, type Project } from "../../lib/types";
 import { ProjectGallery } from "./project-gallery";
+import { ProjectIcon } from "./project-icon";
 import { TechIcon } from "./tech-icon";
-import { ProjectRank } from "../ranking/project-rank";
+import { CardRank } from "../ranking/project-rank";
 import rankStyles from "../ranking/ranking.module.css";
 import styles from "./feature.module.css";
 
-export function Page({ title, description, action, label, beforeHeading, artwork, wide, narrow, agentTask: suggestedTask, children }: {
+export function Page({ title, description, action, label, beforeHeading, icon, artwork, wide, narrow, compact, agentTask: suggestedTask, children }: {
   title: string;
+  icon?: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   label?: ReactNode;
@@ -32,19 +32,45 @@ export function Page({ title, description, action, label, beforeHeading, artwork
   wide?: boolean;
   narrow?: boolean;
   agentTask?: AgentTask;
+  /** A short title bar on top; the artwork, action and agent hint close the page after its content. */
+  compact?: boolean;
   children: ReactNode;
 }) {
   const path = usePathname();
   const agentTask = suggestedTask ?? agentTaskForPath(path);
+  if (compact) return (
+    <div className={`shell ${styles.page} ${styles.compactPage} ${wide ? styles.widePage : ""} ${narrow ? styles.narrowPage : ""}`}>
+      {beforeHeading}
+      <header className={styles.compactHeading}>
+        {icon}
+        <div>
+          {label && <div className={styles.headingLabel}>{label}</div>}
+          <h1><bdi>{title}</bdi></h1>
+          {description && <p>{description}</p>}
+        </div>
+      </header>
+      {children}
+      {(artwork || action || agentTask) && (
+        <footer className={styles.pageClosing}>
+          {artwork && <Image className={styles.closingArtwork} src={artwork} alt="" width={900} height={600} loading="lazy" unoptimized />}
+          {action && <div className={styles.closingAction}>{action}</div>}
+          {agentTask && <AgentHint task={agentTask} />}
+        </footer>
+      )}
+    </div>
+  );
   return (
     <div className={`shell ${styles.page} ${wide ? styles.widePage : ""} ${narrow ? styles.narrowPage : ""}`}>
       {agentTask && <AgentHint task={agentTask} />}
       {beforeHeading}
       <header className={artwork ? `${styles.heading} ${styles.illustratedHeading}` : styles.heading}>
-        <div>
-          {label && <div className={styles.headingLabel}>{label}</div>}
-          <h1><bdi>{title}</bdi></h1>
-          {description && <p>{description}</p>}
+        <div className={icon ? styles.headingIdentity : undefined}>
+          {icon}
+          <div>
+            {label && <div className={styles.headingLabel}>{label}</div>}
+            <h1><bdi>{title}</bdi></h1>
+            {description && <p>{description}</p>}
+          </div>
           {artwork && action && <div className={styles.illustratedAction}>{action}</div>}
         </div>
         {artwork ? (
@@ -97,9 +123,19 @@ export function normalizeSearch(value: string) {
   return value.toLowerCase().replaceAll("ي", "ی").replaceAll("ك", "ک").replace(/[\u200c\s]+/g, " ").trim();
 }
 
-export function Tags({ tags }: { tags: string[] }) {
+export function Tags({ tags, projectHref }: { tags: string[]; projectHref?: string }) {
   const t = useTranslator();
-  return <div className={styles.tags} role="group" aria-label={t("Technologies used")}>{tags.map((tag, index) => <span key={`${tag}-${index}`}><TechIcon name={tag} /><bdi>{tag}</bdi></span>)}</div>;
+  const { formatNumber } = useFormats();
+  const visible = projectHref && tags.length > 3 ? tags.slice(0, 2) : tags;
+  return (
+    <div id={projectHref ? undefined : "technologies"} className={styles.tags} role="group" aria-label={t("Technologies used")}>
+      {visible.map((tag, index) => <span key={`${tag}-${index}`}><TechIcon name={tag} /><bdi>{tag}</bdi></span>)}
+      {visible.length < tags.length && <Link href={`${projectHref}#technologies`}>
+        <bdi dir="ltr">+{formatNumber(tags.length - visible.length)}</bdi>
+        <span className={rankStyles.visuallyHidden}>{t("Technology stack")}</span>
+      </Link>}
+    </div>
+  );
 }
 
 export function MakerLink({ maker }: { maker: Project["maker"] }) {
@@ -172,19 +208,25 @@ export function ProjectKindLabel({ project: _project }: { project: Project }) {
   return null;
 }
 
-export function Vote({ project, className, onVote }: {
+export function Vote({ project, className, variant, onVote }: {
   project: Project;
   className?: string;
+  variant?: "compact" | "wide";
   onVote?: (result: { votes: number; voted: boolean }) => void;
 }) {
   const { formatNumber } = useFormats();
   const t = useTranslator();
-  const [savedVote, setResult] = useState<{ votes: number; voted: boolean }>();
+  const base = `${project.votes}:${project.voted}`;
+  const [saved, setSaved] = useState<{ votes: number; voted: boolean; base: string }>();
+  // Props that changed after this vote (another vote control on the page) take over.
+  const savedVote = saved && (saved.base === base || `${saved.votes}:${saved.voted}` === base) ? saved : undefined;
   const result = savedVote ?? { votes: project.votes, voted: project.voted };
+  const setResult = (next: { votes: number; voted: boolean }) => setSaved({ ...next, base });
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
   async function toggle() {
+    if (pending) return;
     setPending(true);
     setFailed(false);
     try {
@@ -196,7 +238,7 @@ export function Vote({ project, className, onVote }: {
       onVote?.(updated);
     } catch (error) {
       if (isApiStatus(error, 401)) {
-        window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        window.location.assign(`${/^\/en(?:\/|$)/.test(window.location.pathname) ? "/en" : ""}/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       } else {
         setFailed(true);
       }
@@ -206,14 +248,41 @@ export function Vote({ project, className, onVote }: {
   }
 
   return (
-    <div>
-      <button className={`${styles.vote} ${className ?? ""}`} type="button" aria-label={t("Vote for {name}, {count} votes", { name: project.name, count: formatNumber(result.votes) })} aria-pressed={result.voted} disabled={pending} onClick={toggle}>
-        {result.voted ? <PiArrowFatUpFill aria-hidden size={18} /> : <PiArrowFatUp aria-hidden size={18} />}
-        <span><strong aria-live="polite">{formatNumber(result.votes)}</strong><small>{t("votes")}</small></span>
+    <div className={styles.voteControl}>
+      <button
+        className={`${styles.vote} ${className ?? ""}`}
+        data-variant={variant}
+        type="button"
+        aria-label={t("Vote for {name}, {count} votes", { name: project.name, count: formatNumber(result.votes) })}
+        aria-pressed={result.voted}
+        aria-busy={pending}
+        aria-disabled={pending}
+        data-confirmed={savedVote && !pending && !failed || undefined}
+        onClick={toggle}
+      >
+        {pending ? <CircleNotchIcon aria-hidden size={20} weight="bold" />
+          : <ArrowFatUpIcon aria-hidden size={20} weight={result.voted ? "fill" : "bold"} />}
+        <strong aria-live="polite">{formatNumber(result.votes)}</strong>
+        {variant === "wide" && <span>{result.voted ? t("Upvoted") : t("Upvote")}</span>}
       </button>
       {failed && <Status error>{t("Could not record your vote. Try again.")}</Status>}
     </div>
   );
+}
+
+export const stageIcons: Record<Project["stage"], Icon> = {
+  idea: LightbulbIcon,
+  building: HammerIcon,
+  beta: FlaskIcon,
+  live: RocketLaunchIcon,
+  growing: TrendUpIcon,
+  "open-source": GitBranchIcon,
+};
+
+export function StageChip({ stage }: { stage: Project["stage"] }) {
+  const t = useTranslator();
+  const StageIcon = stageIcons[stage];
+  return <span className={styles.stageChip} data-stage={stage}><StageIcon size={14} weight="bold" aria-hidden />{t(stageLabels[stage])}</span>;
 }
 
 export function ProjectCard({ project, rank, hot, weekly, monthlyWinner, headingLevel, onVote }: {
@@ -234,33 +303,33 @@ export function ProjectCard({ project, rank, hot, weekly, monthlyWinner, heading
   return (
     <article className={`${styles.card} ${rankStyles.rankedCard}`}
       data-level={getProjectLevel(current.votes).level} data-hot={hot || undefined} data-kind={project.kind ?? undefined}
-      data-monthly-winner={monthlyWinner || undefined}>
+      data-stage={project.stage} data-monthly-winner={monthlyWinner || undefined}>
       <ProjectGallery project={project} coverLabel={weekly ? t("View {name}", { name: project.name }) : project.name} />
       <div className={styles.cardContent}>
         <div className={styles.cardHeading}>
+          <ProjectIcon project={project} />
           <div>
-            <Link href={href}><Title dir="auto">{project.name}</Title></Link>
+            <Link href={href} className={styles.cardLink}><Title dir="auto">{project.name}</Title></Link>
             <p dir="auto">{project.tagline}</p>
           </div>
-          <Vote project={current} onVote={onVote ?? setLocalVote} />
+          <Vote project={current} variant="compact" onVote={onVote ?? setLocalVote} />
         </div>
-        {hasProjectEstimates(project) ? <ProjectEstimates project={project} compact /> : <DemoCardStats project={project} />}
         <div className={styles.cardSignals}>
-          <div className={styles.cardMetadata}>
-            {project.stage === "open-source" ? <OpenSourceBadge /> : <span className={styles.stage}><CircleDot size={13} aria-hidden />{t(stageLabels[project.stage])}</span>}
-            {monthlyWinner && <span className={rankStyles.monthlyMark} title={t("Most votes among projects launched this month")}>
-              <bdi dir="ltr">#1</bdi><small>{t("Top this month")}</small>
-            </span>}
-          </div>
-          <ProjectRank votes={current.votes} rank={rank} hot={hot} weekly={weekly} />
+          <StageChip stage={project.stage} />
+          {monthlyWinner && <span className={rankStyles.monthlyMark} title={t("Most votes among projects launched this month")}>
+            <TrophyIcon size={14} weight="fill" aria-hidden /><bdi dir="ltr">#1</bdi><small>{t("Top this month")}</small>
+          </span>}
+          <span className={styles.cardLevel}><CardRank votes={current.votes} rank={rank} hot={hot && !monthlyWinner} weekly={weekly} /></span>
         </div>
-        {project.tags.length > 0 && <Tags tags={project.tags} />}
+        {project.tags.length > 0 && <Tags tags={project.tags} projectHref={href} />}
         <div className={styles.cardFooter}>
           <ProjectOwners project={project} />
           {project.website ? <a className={styles.cardAction} href={project.website} target="_blank" rel="noopener noreferrer"
-            aria-label={t("Visit {name} website", { name: project.name })}>
-            {t("Visit website")} <ArrowUpRight size={14} aria-hidden />
-          </a> : <Link className={styles.cardAction} href={`${href}#comments`}>{t("Leave a comment")} <ArrowUpRight size={14} aria-hidden /></Link>}
+            aria-label={t("Visit {name} website", { name: project.name })} title={t("Visit website")}>
+            <ArrowUpRightIcon size={18} weight="bold" aria-hidden />
+          </a> : <Link className={styles.cardAction} href={`${href}#comments`} aria-label={t("Leave a comment")} title={t("Leave a comment")}>
+            <ChatCircleIcon size={18} weight="bold" aria-hidden />
+          </Link>}
         </div>
       </div>
     </article>

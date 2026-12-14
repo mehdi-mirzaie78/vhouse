@@ -598,11 +598,6 @@
 .monthlyPick > h3 { margin: 0 0 12px; font-size: 1rem; }
 
 
-@media (prefers-reduced-motion: no-preference) {
-  .filters button { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, scale 140ms ease; }
-  .filters button:active { scale: .96; }
-}
-
 .filterBar > .filters { flex: 1 1 480px; }
 .filterBar > [data-slot="select-trigger"] { flex: 0 1 auto; }
 .filters button { min-height: 44px; }
@@ -635,3 +630,65 @@
 @media (max-width: 420px) {
   .agentHeroButton { min-block-size: 44px; padding-inline: 12px; font-size: .86rem; }
 }
+
+/* Mobile hero: the globe sits behind the copy so launches show in the first screen. */
+@media (max-width: 760px) {
+  .hero { display: block; min-block-size: 0; }
+  .heroArt {
+    --orbit-max-h: 250px;
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    opacity: .28;
+    pointer-events: none;
+    -webkit-mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 40%, transparent 100%);
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, #000 40%, transparent 100%);
+  }
+  .heroCopy { padding: 18px 16px 16px; }
+  .hero h1 { font-size: clamp(1.55rem, 7vw, 1.9rem); line-height: 1.12; }
+  .heroTyping { font-size: .6em; margin-block-start: .15em; }
+  .intro { margin: 8px 0 12px; font-size: .86rem; line-height: 1.45; }
+  .heroActions { gap: 8px; }
+  .heroButton, .secondaryLink, .agentHeroButton { min-block-size: 38px; padding-inline: 12px; gap: 6px; font-size: .8rem; }
+  .heroLaunchLink { display: none; }
+  .launches { padding-top: 22px; }
+}
+
+/* Hero buttons: one tidy block, the AI entry point marked with a sparkle and an MCP tag. */
+.heroButton > span, .agentHeroButton > span { min-inline-size: 0; }
+.heroButton svg, .agentHeroButton svg { flex: none; }
+.agentHeroButton > svg { color: var(--lime); }
+.mcpTag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lime) 16%, transparent);
+  color: var(--lime);
+  font: 700 .66rem/1.4 var(--mono);
+  letter-spacing: .04em;
+  white-space: nowrap;
+  flex: none;
+}
+.heroArt { opacity: .8; }
+@media (max-width: 760px) {
+  .heroActions { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; }
+  .heroActions > a { inline-size: 100%; justify-content: center; }
+  .agentHeroButton { gap: 6px; padding-inline: 8px; }
+  .mcpTag { padding: 1px 6px; font-size: .6rem; }
+  .heroArt { opacity: .28; }
+}
+@media (max-width: 380px) {
+  .agentHeroButton .mcpTag { display: none; }
+}
+
+/* More air between the hero's blocks on phones. */
+@media (max-width: 760px) {
+  .heroCopy { padding-block: 20px 20px; }
+  .intro { margin-block: 12px 18px; }
+  .heroActions { gap: 12px 10px; }
+  .agentHeroButton { min-inline-size: 0; flex-wrap: nowrap; white-space: nowrap; }
+  .agentHeroButton > span { white-space: nowrap; }
+}
+.agentHeroButton { gap: 8px; }
+.agentHeroButton .mcpTag { margin-inline-start: 2px; }

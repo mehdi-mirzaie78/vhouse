@@ -8,7 +8,9 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslator();
   const post = await getPostPage((await params).id);
-  return post ? { title: post.title, description: post.body.slice(0, 160) } : { title: t("Post") };
+  if (!post) return { title: t("Post") };
+  const description = post.body.slice(0, 160);
+  return { title: post.title, description, openGraph: { title: post.title, description, type: "article", url: `/community/posts/${post.id}` }, twitter: { card: "summary_large_image", title: post.title, description } };
 }
 
 export default async function ThreadPage({ params }: Props) {

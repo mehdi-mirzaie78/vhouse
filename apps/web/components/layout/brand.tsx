@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 
 export function Brand() {
   const t = useTranslator();

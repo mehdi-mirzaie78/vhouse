@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import Image from "next/image";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError, api } from "../../lib/api";
@@ -10,6 +10,8 @@ import { availabilityLabels, type AiTool, type Availability, type Maker } from "
 import { Back, Page, Status, useResource } from "./shared";
 import { AiStackPicker } from "./ai-stack";
 import { FilterSelect } from "../ui/select";
+import { platforms } from "./profile-social";
+import links from "./profile-links.module.css";
 import styles from "./feature.module.css";
 
 const loginHref = "/login?next=%2Fprofile%2Fedit";
@@ -22,6 +24,7 @@ function ProfileForm({ maker }: { maker: Maker }) {
   const [skills, setSkills] = useState(maker.skills ?? "");
   const [lookingFor, setLookingFor] = useState(maker.lookingFor ?? "");
   const [availability, setAvailability] = useState<Availability>(maker.availability ?? "not_looking");
+  const [socialLinks, setSocialLinks] = useState(maker.socialLinks ?? {});
   const [contactUrl, setContactUrl] = useState(maker.contactUrl ?? "");
   const [aiStack, setAiStack] = useState<AiTool[]>(maker.aiStack ?? []);
   const [avatarMime, setAvatarMime] = useState<string | null>(maker.avatarMimeType ?? null);
@@ -67,6 +70,7 @@ function ProfileForm({ maker }: { maker: Maker }) {
         method: "PATCH",
         body: JSON.stringify({
           name, handle, bio, skills, lookingFor, availability, contactUrl, aiStack,
+          socialLinks: Object.fromEntries(Object.entries(socialLinks).filter(([, url]) => url?.trim())),
           avatar: avatarRemoved ? null : avatarDraft ? { data: avatarDraft.data } : undefined,
         }),
       });
@@ -76,12 +80,14 @@ function ProfileForm({ maker }: { maker: Maker }) {
       setSkills(profile.skills ?? "");
       setLookingFor(profile.lookingFor ?? "");
       setAvailability(profile.availability ?? "not_looking");
+      setSocialLinks(profile.socialLinks ?? {});
       setContactUrl(profile.contactUrl ?? "");
       setAiStack(profile.aiStack ?? []);
       setAvatarMime(profile.avatarMimeType ?? null);
       setAvatarOwner(profile.handle);
       setAvatarDraft(null);
       setAvatarRemoved(false);
+      window.dispatchEvent(new CustomEvent("vhouse:session"));
       setSaved(true);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -153,6 +159,20 @@ function ProfileForm({ maker }: { maker: Maker }) {
           <input name="contactUrl" type="url" dir="ltr" maxLength={2048} placeholder="https://…" value={contactUrl} onChange={(event) => setContactUrl(event.target.value)} readOnly={pending} aria-describedby="public-contact-hint" />
         </label>
         <small id="public-contact-hint">{t("Anyone can see this link. Use a social profile or contact page you want to share. Leave it empty to keep it private.")}</small>
+      </fieldset>
+      <fieldset className={styles.editorSection}>
+        <legend>{t("Public social links")}</legend>
+        <small>{t("Only the profiles you enter here will be shown. Clear a field to remove its link.")}</small>
+        <div className={links.fields}>
+          {platforms.map(({ key, name, example, Icon }) => (
+            <label key={key}>
+              <span><Icon size={16} aria-hidden /><bdi>{name}</bdi></span>
+              <input name={key} type="url" dir="ltr" maxLength={2048} placeholder={example}
+                value={socialLinks[key] ?? ""} readOnly={pending}
+                onChange={(event) => setSocialLinks({ ...socialLinks, [key]: event.target.value })} />
+            </label>
+          ))}
+        </div>
       </fieldset>
       <fieldset className={styles.editorSection}>
         <legend>{t("AI stack")}</legend>

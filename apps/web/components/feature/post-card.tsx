@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { ArrowUpRight, ChartNoAxesCombined, Github, HandHelping, Lightbulb, Link2, MessagesSquare } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";

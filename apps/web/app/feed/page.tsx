@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "../../lib/locale-redirect";
 
 export default async function FeedRedirect({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -7,5 +7,5 @@ export default async function FeedRedirect({ searchParams }: {
   for (const [key, value] of Object.entries(await searchParams)) {
     for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, item);
   }
-  redirect(`/community${query.size ? `?${query}` : ""}`);
+  await redirect(`/community${query.size ? `?${query}` : ""}`);
 }

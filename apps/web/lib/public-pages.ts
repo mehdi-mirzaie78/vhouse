@@ -2,11 +2,12 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { Setup } from "./setups";
+import type { Tool } from "./tools";
 import type { MakerPageData, Post, Project } from "./types";
 
 const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:4000";
 // Match the standalone API's session cookie so existing sessions still work.
-const sessionCookie = "shipir_session";
+const sessionCookie = "vhouse_session";
 
 async function getPageData<T>(path: string): Promise<T | null> {
   const token = (await cookies()).get(sessionCookie)?.value;
@@ -37,7 +38,6 @@ export const getPostPage = cache((id: string) =>
 export const getSetupPage = cache((id: string) =>
   getPageData<Setup>(`/setups/${encodeURIComponent(id)}`));
 
-
 export type BlogArticle = {
   slug: string; title: string; summary: string; body?: string; kind: string;
   locked?: boolean; premium?: boolean; createdAt?: string; updatedAt?: string;
@@ -46,3 +46,6 @@ export type BlogArticle = {
 
 export const getBlogArticle = cache((slug: string) =>
   getPageData<BlogArticle>(`/hub/articles/${encodeURIComponent(slug)}`));
+
+export const getToolPage = cache((slug: string) =>
+  getPageData<Tool>(`/tools/${encodeURIComponent(slug)}`));

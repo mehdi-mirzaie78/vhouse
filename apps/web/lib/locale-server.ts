@@ -1,8 +1,8 @@
-import { cookies } from "next/headers";
-import { localeCookie, resolveLocale, translator } from "./locale";
+import { headers } from "next/headers";
+import { resolveLocale, translator } from "./locale";
 
 export async function getLocale() {
-  return resolveLocale((await cookies()).get(localeCookie)?.value);
+  return resolveLocale((await headers()).get("x-vhouse-locale") ?? undefined);
 }
 
 export async function getTranslator() {

@@ -28,9 +28,21 @@ Open [localhost:3000](http://localhost:3000). The NestJS API listens on [localho
 
 For email sign-up verification, configure `RESEND_API_KEY`, `RESEND_FROM`, and `AUTH_CODE_PEPPER` in `apps/api/.env`. Google and GitHub sign-in need provider client credentials. See [deployment configuration](docs/DEPLOYMENT.md#email-verification-and-social-sign-in) for callback URLs and production settings.
 
-To try publishing, voting, feedback, profile editing and analytics, register a new account or use the local seed account `maker@shipir.local` with password `ShipIR-demo-2026`. The seed is for local development. It includes fictional makers, projects, activity and vote counts.
+To try publishing, voting, feedback, profile editing and analytics, register a new account or use the local seed account `maker@vhouse.local` with password `VHouse-demo-2026`. The seed is for local development. It includes fictional makers, projects, activity and vote counts.
 
 For a first walkthrough, browse this week’s launches and open a project page. Sign in, submit a project, and use the maker dashboard to edit it. Visit the community to see how discussions, build updates, and requests for help fit into the experience.
+
+### Test against a copy of production
+
+Maintainers with production access can test against real data in a private local PostgreSQL copy. Docker is required.
+
+```sh
+VHOUSE_PROD_SSH=user@host npm run db:production-copy  # dump production and restore it locally
+npm run dev:production-copy                           # run the API and web app against that copy
+npm run db:setup                                      # switch back to the SQLite development database
+```
+
+The copy script deletes sessions, OAuth grants and email verification codes, and revokes agent API keys, so no production sign-in works locally. Save the `DATABASE_URL` it prints in `apps/api/.env.production-copy`. Keep the dump and that file on your machine: they contain real member data and must never be committed or shared.
 
 For a server deployment, use [the Docker Compose deployment guide](docs/DEPLOYMENT.md). It covers PostgreSQL migrations, Caddy, HTTPS and backups.
 

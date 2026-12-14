@@ -76,7 +76,7 @@ function uploadedImageBytes(maxBytes: number, error: string) {
 
 export const avatarImage = z.object({ data: uploadedImageBytes(maxAvatarBytes, avatarError) }).transform(({ data }) => data);
 
-const projectImageKind = z.enum(["mobile", "web", "tablet", "cover"]).nullable().optional();
+const projectImageKind = z.enum(["mobile", "web", "tablet", "cover", "icon"]).nullable().optional();
 export const newProjectImage = z.object({
   data: uploadedImageBytes(maxProjectImageBytes, imageError).describe("Raw base64 of a JPEG or WebP file, up to 512 KiB before encoding."),
   kind: projectImageKind,
@@ -106,6 +106,17 @@ export const aiToolInput = z.object({
 export const aiStack = z.array(aiToolInput).max(12, "حداکثر ۱۲ مدل یا ایجنت اضافه کنید.")
   .transform((items) => items.filter((item, index) => items.findIndex((other) => other.id === item.id) === index));
 
+const projectTool = aiToolInput.extend({
+  kind: aiToolKind.or(z.literal("skill")),
+  primary: z.boolean().optional(),
+  notes: z.string().trim().max(600).optional(),
+}).refine((item) => item.primary === undefined || item.kind === "model", "فقط مدل را می‌توانید به‌عنوان مدل اصلی انتخاب کنید.")
+  .refine((item) => item.notes === undefined || item.kind === "skill", "توضیحات را برای مهارت وارد کنید.");
+
+const projectStack = z.array(projectTool).max(12)
+  .refine((items) => items.filter((item) => item.primary).length <= 1, "فقط یک مدل اصلی انتخاب کنید.")
+  .transform((items) => items.filter((item, index) => items.findIndex((other) => other.id === item.id) === index));
+
 export const projectInput = z.object({
   name: text(2, 80, "نام پروژه باید ۲ تا ۸۰ نویسه داشته باشد."),
   tagline: text(5, 160, "معرفی کوتاه باید ۵ تا ۱۶۰ نویسه داشته باشد."),
@@ -120,12 +131,23 @@ export const projectInput = z.object({
   stage,
   website: z.union([website, z.literal("")]).optional().default(""),
   repositoryUrl: z.string().trim().max(2048).refine(isGitHubRepository, { error: "لینک کامل مخزن GitHub رو وارد کن." }).nullish(),
-  images: z.array(projectImage).max(5, "حداکثر ۵ تصویر اضافه کن.").optional().describe(
-    "Ordered project screenshots and cover (first image). For a new image send {data, kind}: raw base64 of a JPEG or WebP file, at most 512 KiB before encoding, with kind cover, web, mobile, or tablet. When editing images, include {id, kind} entries for existing project images you want to keep. Omit images to keep the gallery unchanged.",
-  ),
+  links: z.array(z.object({
+    url: website,
+    label: z.string().trim().max(60).default(""),
+  })).max(8, { error: "حداکثر ۸ لینک اضافه کن." })
+    .refine((links) => new Set(links.map(({ url }) => url)).size === links.length, { error: "هر لینک را فقط یک بار اضافه کن." })
+    .optional().describe(
+      "Up to 8 more places to find the project besides website: store listings (Google Play, App Store, Cafe Bazaar, Myket), a Telegram channel or bot, docs, a demo or anything else. Each entry is {url, label}; label is optional and the platform is recognised from the URL. Omit links to keep the current list; send [] to clear it.",
+    ),
+  images: z.array(projectImage)
+    .refine((images) => images.filter(({ kind }) => kind !== "icon").length <= 5, { error: "حداکثر ۵ تصویر اضافه کن." })
+    .refine((images) => images.filter(({ kind }) => kind === "icon").length <= 1, { error: "فقط یک آیکون برای پروژه اضافه کن." })
+    .optional().describe(
+      "Ordered project screenshots (up to 5) plus an optional app icon. Put a website (web) or mobile app (mobile) screenshot first: it leads the gallery and the project card. For a new image send {data, kind}: raw base64 of a JPEG or WebP file, at most 512 KiB before encoding, with kind web, mobile, tablet, cover, or icon. Send at most one icon: a square app logo shown next to the project name, never in the gallery. When editing images, include {id, kind} entries for existing project images you want to keep. Omit images to keep the gallery unchanged.",
+    ),
   coOwnerHandles: z.array(handle).transform((items) => [...new Set(items)]).optional(),
-  aiStack: aiStack.optional().describe(
-    "Models and agent harnesses used for this project. Provide entries with id, name, and kind (model, harness, or other). Omit this field to let vhouse suggest the connected harness and any reported model on a new draft. An explicit list, including an empty list, overrides the suggestion.",
+  aiStack: projectStack.optional().describe(
+    "Provide up to 12 project entries with unique id, name, and kind (model, harness, other, or skill). Only set primary to true on one explicitly chosen most-used model. Skills may include notes (up to 600 characters). Omit this field to let vhouse suggest the connected harness and any reported model on a new draft. An explicit list, including an empty list, overrides the suggestion.",
   ),
   tags: z.array(text(1, 32, "طول هر برچسب باید ۱ تا ۳۲ نویسه باشد.")).max(8)
     .transform((items) => [...new Set(items)]),

@@ -9,6 +9,9 @@ import { Database, makerSelect } from './database';
 import { AgentOAuth, mcpResource, publicOrigin } from './agent-oauth';
 import { AgentActions, actionKind, actionSchemas, draftImageInput } from './agent-actions';
 import { AgentApiKeys } from './agent-api-keys';
+import { AdminService } from './admin';
+import { registerAdminMcpTools } from './admin-mcp-tools';
+import { RbacService } from './rbac';
 import { formatProject, projectInclude, projectOwnedBy } from './projects';
 import { read } from './validation';
 
@@ -18,9 +21,9 @@ const projectPreparationArgs = preparationArgs.extend({
     "Exact model name or catalog ID of the model preparing this new project, only if known. Omit it when the client does not expose the model. Do not guess from the client name.",
   ),
 });
-const projectMediaInstructions = "If the user provided screenshots or a cover, include the file bytes in images and put the cover first. Check imageCount on a new project draft before telling the user images were attached. Use attach_project_draft_images to add files after preparing the draft. If an image could not be attached, tell the user they can add it from the review link. Include verified AI tools in aiStack.";
+const projectMediaInstructions = "Drafts can omit images, but publishing or saving edits requires at least one project image. Omit images on edits to preserve existing images. If the user provided screenshots or a cover, include the file bytes in images and put the cover first. Check imageCount on a new project draft before telling the user images were attached. Use attach_project_draft_images to add files after preparing the draft. If an image could not be attached, tell the user they can add it from the review link. Include verified AI tools in aiStack.";
 
-export function mountMcp(app: Application, oauth: AgentOAuth, actions: AgentActions, db: Database, apiKeys: AgentApiKeys) {
+export function mountMcp(app: Application, oauth: AgentOAuth, actions: AgentActions, db: Database, apiKeys: AgentApiKeys, rbac: RbacService, admin: AdminService) {
   // The domain schemas validate Zod-specific formats again before storing input.
   const inputJsonSchema = (schema: z.ZodType) => JSON.parse(JSON.stringify(z.toJSONSchema(schema, { io: 'input' }),
     (key, value) => key === 'format' && ['cuid', 'base64'].includes(value) ? undefined : value));
@@ -48,6 +51,7 @@ export function mountMcp(app: Application, oauth: AgentOAuth, actions: AgentActi
   const gate = requireBearerAuth({ verifier, expectedResource:new URL(mcpResource()), resourceMetadataUrl:`${publicOrigin()}/.well-known/oauth-protected-resource/api/mcp` });
   const handler = toNodeHandler(createMcpHandler(async ({authInfo}) => {
     const user = await db.user.findUniqueOrThrow({where:{id:String(authInfo!.extra!.userId)}, select:{id:true,...makerSelect}});
+    const access = await rbac.getUserAccess(user.id, user.handle);
     const server = new McpServer({name:'vhouse',version:'2.0.0'});
     const content = (value:unknown) => ({content:[{type:'text' as const,text:JSON.stringify(value)}]});
     async function safe(work:()=>Promise<unknown>) {try{return content(await work());}catch(e){if(e instanceof HttpException)return {...content(e.getResponse()),isError:true};throw e;}}
@@ -93,6 +97,7 @@ export function mountMcp(app: Application, oauth: AgentOAuth, actions: AgentActi
       scopeChallenge: requireScopes('vhouse:manage'),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async args => safe(() => actions.attachProjectImages(user.id, read(draftImageInput, args))));
+    registerAdminMcpTools(server, db, rbac, admin, user, access, safe);
     return server;
   },{responseMode:'json'}));
   app.all('/mcp',gate,(req,res,next)=>void handler(req,res,req.body).catch(next));

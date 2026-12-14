@@ -2,7 +2,7 @@ import { apiMessage } from "./api-messages";
 import { resolveLocale, translator } from "./locale";
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly payload?: unknown) {
     super(message);
     this.name = "ApiError";
   }
@@ -18,7 +18,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     const payload = await response.json().catch(() => null);
     const locale = resolveLocale(typeof document === "undefined" ? undefined : document.documentElement.lang);
     const fallback = translator(locale)("Could not reach the server. Try again.");
-    throw new ApiError(response.status, apiMessage(payload?.message, fallback, locale));
+    throw new ApiError(response.status, apiMessage(payload?.message, fallback, locale), payload);
   }
   if (response.status === 204) return undefined as T;
   return response.json();

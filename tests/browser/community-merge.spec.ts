@@ -14,7 +14,7 @@ test('legacy feed redirects to community without losing the update/project selec
 });
 
 test('unified community has one composer and refreshes the feed after publishing', async ({ page }) => {
-  const login = await page.request.post('/api/auth/login', { data: { email: 'maker@shipir.local', password: 'ShipIR-demo-2026' } });
+  const login = await page.request.post('/api/auth/login', { data: { email: 'maker@vhouse.local', password: 'VHouse-demo-2026' } });
   expect(login.ok()).toBe(true);
   await page.goto('/community');
   await page.getByRole('button', { name: /Share something with the community/ }).click();
@@ -39,7 +39,7 @@ test('help bookmarks redirect into the active community help tab', async ({ page
 });
 
 test('community help includes legacy discussions tagged as help', async ({ page }) => {
-  await page.request.post('/api/auth/login', { data: { email: 'maker@shipir.local', password: 'ShipIR-demo-2026' } });
+  await page.request.post('/api/auth/login', { data: { email: 'maker@vhouse.local', password: 'VHouse-demo-2026' } });
   const created = await page.request.post('/api/posts', { data: { kind: 'discussion', topic: 'help', title: `Legacy help ${Date.now()}`, body: 'A help request from the legacy discussion topic format.' } });
   expect(created.status()).toBe(201);
   const post = await created.json();

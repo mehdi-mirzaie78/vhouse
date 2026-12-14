@@ -44,6 +44,7 @@ export function formatProject(project: Prisma.ProjectGetPayload<{ include: Retur
     website: project.website,
     repositoryUrl: project.repositoryUrl,
     githubUrl: projectRepository(project.repositoryUrl, project.website),
+    links: project.links as { url: string; label: string }[],
     tags: project.tags as string[],
     aiStack: project.aiStack,
     images: project.images.map(({ id, kind }) => ({ id, kind, url: `/api/projects/${encodeURIComponent(project.slug)}/images/${id}` })),
@@ -54,6 +55,10 @@ export function formatProject(project: Prisma.ProjectGetPayload<{ include: Retur
     votes: project.demoVotes + project._count.votes,
     voted: project.votes.length > 0,
   };
+}
+
+function requireProjectImage(images: readonly { kind?: string | null }[]) {
+  if (!images.some(({ kind }) => kind !== "icon")) throw new BadRequestException("Add at least one project image before saving.");
 }
 
 type ProjectInput = z.infer<typeof projectInput>;
@@ -118,6 +123,7 @@ export class ProjectsController {
 
   async createForMaker(body: unknown, user: { id: string; handle: string }) {
     const { images = [], coOwnerHandles, ...input } = read(projectInput, body);
+    requireProjectImage(images);
     const create = images.map((image, position) => {
       if ("id" in image) throw new BadRequestException("برای پروژه تازه باید تصویر جدید اضافه کنی.");
       return { ...image, position };
@@ -144,7 +150,7 @@ export class ProjectsController {
     const existing = await this.database.project.findUnique({
       where: { slug },
       select: {
-        id: true, makerId: true, kind: true, images: { select: { id: true } },
+        id: true, makerId: true, kind: true, images: { select: { id: true, kind: true } },
         coOwners: { where: { id: user.id }, select: { id: true } },
       },
     });
@@ -157,6 +163,7 @@ export class ProjectsController {
       throw new ForbiddenException("فقط مالک اصلی می‌تواند فهرست هم‌مالکان را تغییر دهد.");
     }
 
+    requireProjectImage(images ?? existing.images);
     const coOwners = coOwnerHandles === undefined ? undefined : await this.resolveCoOwners(coOwnerHandles, user.handle);
 
     const keep = images?.flatMap((image) => "id" in image ? [image.id] : []) ?? [];

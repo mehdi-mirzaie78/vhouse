@@ -5,8 +5,8 @@ import { useFormats, useTranslator } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { ArrowUpRight, BookOpen, Github, Heart, Layers3, Link2, PenTool, Plus, Search, Sparkles, Terminal, X } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "../ui/locale-link";
+import { useRouter } from "../../lib/locale-navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import { textDirection } from "../../lib/text-direction";
@@ -200,13 +200,8 @@ export function SetupsBoard() {
             {t(setupCategories[key])}
           </button>)}
         </div>
-        <label className={styles.sort}>
-          <span>{t("Sort by")}</span>
-          <select value={sort} onChange={(event) => setSort(event.target.value === "latest" ? "latest" : "top")}>
-            <option value="top">{t("Top voted")}</option>
-            <option value="latest">{t("Newest")}</option>
-          </select>
-        </label>
+        <FilterSelect label={t("Sort by")} value={sort} onChange={(next) => setSort(next === "latest" ? "latest" : "top")}
+          options={[["top", t("Top voted")], ["latest", t("Newest")]]} />
       </div>
       {session.error ? <Status error>{t("Could not load your account. Refresh to vote.")}</Status> : null}
       <SetupFeed key={`${category}:${sort}`} category={category} sort={sort} session={session.data} />

@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { redirect } from "../../lib/locale-redirect";
 
-export default function LaunchesPage() {
-  redirect("/#launches");
+export default async function LaunchesPage() {
+  await redirect("/#launches");
 }

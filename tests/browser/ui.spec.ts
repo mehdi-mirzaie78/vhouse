@@ -28,7 +28,10 @@ test("mobile profile tab and launch jump support keyboard navigation", async ({ 
   await expect(signIn).toBeVisible();
   await signIn.click();
   await expect(page).toHaveURL(/\/login\?next=%2Fprofile$/);
-  await expect(profile).toHaveAttribute("aria-current", "location");
+  await expect(tabs).toHaveCount(0);
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(profile).toHaveAttribute("aria-current", "page");
 });
 
 test("mobile navigation moves the indicator while the destination is loading", async ({ page }) => {
@@ -128,7 +131,8 @@ test("weekly launches recover after a failed request and can be sorted", async (
   await expect(launches.getByRole("heading", { name: "هم‌نوشت", exact: true })).toBeVisible();
 });
 
-test("dark English home fits supported widths and suppresses decorative motion", async ({ page }) => {
+test("dark English home fits supported widths and suppresses decorative motion", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "vhouse-locale", value: "en", url: baseURL! }]);
   await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
@@ -138,7 +142,7 @@ test("dark English home fits supported widths and suppresses decorative motion",
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await expect(page.locator("header").getByRole("link", { name: "List a project" })).toBeInViewport();
+    await expect(page.locator("header").getByRole("link", { name: "New project" })).toBeInViewport();
   }
   const orbit = page.locator('[class*="orbitMesh"]');
   await orbit.hover({ position: { x: 30, y: 30 }, force: true });
@@ -151,7 +155,8 @@ test("dark English home fits supported widths and suppresses decorative motion",
   }
 });
 
-test("rankings respond to votes while respecting reduced motion", async ({ page }) => {
+test("rankings respond to votes while respecting reduced motion", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "vhouse-locale", value: "en", url: baseURL! }]);
   await page.clock.setFixedTime(new Date("2026-11-30T10:00:00Z"));
   const sample = {
     tagline: "پروژهٔ آزمایشی",
@@ -182,13 +187,13 @@ test("rankings respond to votes while respecting reduced motion", async ({ page 
   await expect(card.getByRole("group", { name: "Technologies used" })).toHaveText("Canvas");
   await expect(card.getByRole("link", { name: "Visit قدیمی‌تر website" })).toHaveAttribute("href", sample.website);
   const pixels = card.locator('[data-art-category="design"] [class*="pixels"]');
-  await card.getByRole("link", { name: "View قدیمی‌تر" }).hover();
+  await card.getByRole("link", { name: "قدیمی‌تر", exact: true }).hover();
   await expect(pixels).not.toHaveCSS("animation-name", "none");
   await card.getByRole("button", { name: /Vote for/ }).click();
   await expect(winner).toHaveCount(1);
   await expect(winner.getByRole("heading", { name: "قدیمی‌تر" })).toBeVisible();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await card.getByRole("link", { name: "View قدیمی‌تر" }).hover();
+  await card.getByRole("link", { name: "قدیمی‌تر", exact: true }).hover();
   await expect(pixels).toHaveCSS("animation-name", "none");
 
   await page.goto("/projects");
@@ -204,7 +209,10 @@ test("rankings respond to votes while respecting reduced motion", async ({ page 
     { ...sample, slug: "earlier", name: "برگزیدهٔ ماه", votes: 120, createdAt: "2026-11-26T09:00:00Z" },
   ] }));
   await page.goto("/#launches");
-  await expect(page.getByRole("region", { name: "Top project this month" }).getByText("#1", { exact: true })).toBeVisible();
+  // The monthly winner leads the single homepage grid, ahead of this week's launches.
+  const homeCards = page.getByRole("group", { name: "Project results" }).getByRole("article");
+  await expect(homeCards.first().getByRole("heading", { name: "برگزیدهٔ ماه" })).toBeVisible();
+  await expect(homeCards.first().getByText("#1", { exact: true })).toBeVisible();
   await expect(winner).toHaveCount(1);
 });
 
@@ -219,7 +227,7 @@ test("project discovery hides category and type while retaining all projects", a
 });
 
 test("submission omits category and type and keeps accessible stage selection", async ({ page }) => {
-  await page.request.post("/api/auth/login", { data: { email: "maker@shipir.local", password: "ShipIR-demo-2026" } });
+  await page.request.post("/api/auth/login", { data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" } });
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/submit");
   await expect(page.locator('[name="category"], [name="kind"], [name="businessCategory"]')).toHaveCount(0);

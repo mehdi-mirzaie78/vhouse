@@ -63,8 +63,9 @@ test("light theme controls fit mobile and synchronize between tabs", async ({ pa
   await other.close();
 });
 
-test("light project cards preserve voted feedback", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "light" });
+test("light project cards preserve voted feedback", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "vhouse-locale", value: "en", url: baseURL! }]);
+  await page.addInitScript(() => localStorage.setItem("vhouse:theme", "light"));
   await page.route("**/api/projects", async route => {
     const response = await route.fetch();
     const projects = await response.json();
@@ -73,6 +74,9 @@ test("light project cards preserve voted feedback", async ({ page }) => {
   await page.goto("/projects");
   const selected = page.getByRole("button", { name: /^Vote for /, pressed: true });
   await expect(selected).toHaveCount(1);
-  await expect(selected).toHaveCSS("border-top-color", "rgb(82, 107, 0)");
-  await expect(selected).toHaveCSS("background-color", "rgb(232, 244, 198)");
+  await page.mouse.move(0, 0);
+  await expect(selected.locator("svg")).toBeVisible();
+  await expect(selected).toHaveCSS("background-color", "rgb(213, 250, 98)");
+  await expect(selected).toHaveCSS("color", "rgb(23, 32, 4)");
+  await expect(selected).toHaveCSS("border-top-color", "rgb(115, 147, 33)");
 });

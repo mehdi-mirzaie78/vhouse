@@ -136,3 +136,23 @@
   .link { transition: none; }
   .link:hover { transform: none; }
 }
+
+@media (max-width: 760px) {
+  .links[data-variant="hero"] { gap: 6px; margin-block-start: 10px; }
+  .links[data-variant="hero"] .link { min-height: 34px; padding: 3px 8px; gap: 5px; }
+  .links[data-variant="hero"] .link[data-platform="telegram"] { min-height: 38px; padding: 5px 10px; gap: 7px; }
+  .links[data-variant="hero"] .link[data-platform="telegram"] .copy strong { font-size: .82rem; }
+  .links[data-variant="hero"] .icon { width: 18px; height: 18px; }
+  .links[data-variant="hero"] .copy strong { font-size: .74rem; }
+}
+
+/* Hero: Telegram on its own row, the other channels in three equal columns. */
+.links[data-variant="hero"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: min(100%, 360px); }
+.links[data-variant="hero"] .link { justify-content: center; border-color: var(--line); background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.links[data-variant="hero"] .link[data-platform="telegram"] { grid-column: 1 / -1; justify-content: flex-start; border-color: transparent; }
+.links[data-variant="hero"] .link[data-platform="telegram"] .arrow { margin-inline-start: auto; }
+.links[data-variant="hero"] .link[data-platform="telegram"] .icon { background: #10283a1f; }
+
+@media (max-width: 760px) {
+  .links[data-variant="hero"] { gap: 10px 8px; margin-block-start: 16px; }
+}

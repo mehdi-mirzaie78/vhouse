@@ -1,35 +1,32 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import { Compass, House, MessagesSquare, UserRound, Users } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { ChatsCircleIcon, CompassIcon, FilmStripIcon, HouseIcon, UserCircleIcon, UsersThreeIcon } from "@phosphor-icons/react";
+import Link from "../ui/locale-link";
+import { useRouter } from "../../lib/locale-navigation";
 import { startTransition, useOptimistic, type CSSProperties } from "react";
 
 const destinations = [
-  { href: "/", label: "Home", icon: House },
-  { href: "/projects", label: "Products", icon: Compass },
-  { href: "/community", label: "Community", icon: MessagesSquare },
-  { href: "/builders", label: "Builders", icon: Users },
-  { href: "/profile", label: "Profile", icon: UserRound },
+  { href: "/", label: "Home", icon: HouseIcon },
+  { href: "/projects", label: "Products", icon: CompassIcon },
+  { href: "/explore", label: "Explore", icon: FilmStripIcon },
+  { href: "/community", label: "Community", icon: ChatsCircleIcon },
+  { href: "/builders", label: "Builders", icon: UsersThreeIcon },
+  { href: "/profile", label: "Profile", icon: UserCircleIcon },
 ];
-const profileSections = ["/login", "/register", "/submit"];
 
-function isWithin(path: string, href: string) {
-  return path === href || (href !== "/" && path.startsWith(`${href}/`));
-}
+/** Top-level routes that show the bottom navigation. Every other route gets a back bar instead. */
+export const tabRoutes = new Set([...destinations.map(({ href }) => href), "/setups", "/tools"]);
 
 export function MobileNavigation({ path }: { path: string }) {
   const t = useTranslator();
   const router = useRouter();
-  const activeIndex = destinations.findIndex(({ href }) => isWithin(path, href)
-    || (href === "/community" && isWithin(path, "/setups"))
-    || (href === "/profile" && profileSections.some((section) => isWithin(path, section))));
+  const activeIndex = destinations.findIndex(({ href }) => path === href || (href === "/community" && (path === "/setups" || path === "/tools")));
   const [selectedIndex, selectTab] = useOptimistic(activeIndex);
 
   return (
     <nav className="mobile-tab-bar glass-surface" aria-label={t("Bottom navigation")}
-      style={{ "--active-tab": Math.max(selectedIndex, 0) } as CSSProperties}>
+      style={{ "--tab-count": destinations.length, "--active-tab": Math.max(selectedIndex, 0) } as CSSProperties}>
       <span className="mobile-tab-indicator" data-visible={selectedIndex >= 0} aria-hidden />
       {destinations.map(({ href, label, icon: Icon }, index) => (
         <Link key={href} href={href} className="mobile-tab"
@@ -43,7 +40,7 @@ export function MobileNavigation({ path }: { path: string }) {
             });
           }}
           aria-current={activeIndex === index ? (path === href ? "page" : "location") : undefined}>
-          <Icon aria-hidden size={21} />
+          <Icon aria-hidden size={23} weight={selectedIndex === index ? "fill" : "regular"} />
           <span>{href === "/community" ? t("Discuss") : t(label)}</span>
         </Link>
       ))}

@@ -42,7 +42,7 @@ test('OAuth PKCE, scoped MCP tools, private ownership and atomic reviewed change
  const mailbox=verificationMailbox(t);
  async function register(handle:string){return registerAccount(mailbox,(path,body)=>request(path,'POST',body,{Cookie:''}),{handle,email:`${handle}@example.test`,name:handle,password:'test-password-123'});}
  const ownerCookie=await register('agent-owner');const owner=await app.get(Database).user.findUniqueOrThrow({where:{handle:'agent-owner'}});
- const outsiderCookie=await register('agent-outsider');jar.set('shipir_session',ownerCookie);
+ const outsiderCookie=await register('agent-outsider');jar.set('vhouse_session',ownerCookie);
  const registration=await request('/oauth/reg','POST',{client_name:'Codex',redirect_uris:['http://localhost:9876/callback'],response_types:['code'],grant_types:['authorization_code','refresh_token'],token_endpoint_auth_method:'none'});
  assert.equal(registration.status,201);const client=await registration.json();
  const verifier=randomBytes(48).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
@@ -117,6 +117,8 @@ test('OAuth PKCE, scoped MCP tools, private ownership and atomic reviewed change
  }));
  const emptyDraft = JSON.parse(noImage.result.content[0].text);
  assert.equal(emptyDraft.imageCount, 0);
+ const blocked = await request(`/agent/drafts/${emptyDraft.id}/confirm`, 'POST', { revision: emptyDraft.revision }, { Cookie: ownerCookie });
+ assert.equal(blocked.status, 400);
  const attach = {
   name: 'attach_project_draft_images',
   arguments: { draftId: emptyDraft.id, images: [{ data: imageData, kind: 'cover' }] },

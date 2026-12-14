@@ -1,14 +1,16 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "../ui/locale-link";
+import { useLocale } from "../ui/locale-provider";
+import { localePath } from "../../lib/locale-path";
+import { useRouter } from "../../lib/locale-navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, Code2, Eye, EyeOff, FileText, Lightbulb, Link2, MailCheck, UserRoundPlus, Wallet } from "lucide-react";
+import { ChevronDown, Code2, Eye, EyeOff, FileText, Lightbulb, Link2, MailCheck, Sparkles, UserRoundPlus, Wallet } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
-import { projectOwners, postTopicLabels, stageLabels, type AiTool, type Maker, type Post, type PostTopic, type Project } from "../../lib/types";
+import { projectOwners, postTopicLabels, stageLabels, type ProjectAiTool, type Maker, type Post, type PostTopic, type Project } from "../../lib/types";
 import { Back, Page, Status, useResource } from "./shared";
-import { AiStackPicker } from "./ai-stack";
+import { ProjectSetupEditor } from "./ai-stack";
 import { FilterSelect } from "../ui/select";
 import styles from "./feature.module.css";
 import authStyles from "./auth-form.module.css";
@@ -17,6 +19,7 @@ import { EstimateFields, estimateCurrencies, estimateDrafts } from "./project-es
 import { ProjectImages, type ImageDraft } from "./project-images";
 import { ProjectOwnerPicker } from "./project-owner-picker";
 import { TechnologyPicker } from "./technology-picker";
+import { ProjectLinksEditor } from "./project-links";
 
 function formValues(event: FormEvent<HTMLFormElement>) {
   event.preventDefault();
@@ -37,6 +40,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function AuthForm({ register, next, embedded, oauthError }: { register?: boolean; next: string; embedded?: boolean; oauthError?: string }) {
   const t = useTranslator();
   const router = useRouter();
+  const locale = useLocale();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const [verificationStep, setVerificationStep] = useState(false);
@@ -124,7 +128,7 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
   }
 
   function startOAuth(provider: "google" | "github") {
-    const query = new URLSearchParams({ screen: register ? "register" : "login", next: safeDestination(next) });
+    const query = new URLSearchParams({ screen: register ? "register" : "login", next: localePath(safeDestination(next), locale) });
     window.location.assign("/api/auth/oauth/" + provider + "?" + query.toString());
   }
 
@@ -274,7 +278,9 @@ function GitHubMark() {
   );
 }
 
-function ProjectFields({ project, currentHandle, manageOwners = true }: { project?: Project; currentHandle: string; manageOwners?: boolean }) {
+export type SharedProject = { name?: string; tagline?: string; website?: string };
+
+function ProjectFields({ project, shared, currentHandle, manageOwners = true }: { project?: Project; shared?: SharedProject; currentHandle: string; manageOwners?: boolean }) {
   const t = useTranslator();
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -288,11 +294,12 @@ function ProjectFields({ project, currentHandle, manageOwners = true }: { projec
   const [images, setImages] = useState<ImageDraft[]>(() => (project?.images ?? []).map((image) => ({ ...image, key: image.id })));
   const [processing, setProcessing] = useState(false);
   const [coOwners, setCoOwners] = useState<Maker[]>(() => project ? projectOwners(project).filter(({ handle }) => handle !== project.maker.handle) : []);
-  const [aiStack, setAiStack] = useState<AiTool[]>(project?.aiStack ?? []);
+  const [aiStack, setAiStack] = useState<ProjectAiTool[]>(project?.aiStack ?? []);
+  const [links, setLinks] = useState(project?.links ?? []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     const { monthlyRevenue, ...payload } = Object.fromEntries(formValues(event));
-    if (pending || processing) return;
+    if (pending || processing || !images.some(({ kind }) => kind !== "icon")) return;
     if (estimates.some(({ users, revenue }) => !users && !revenue)) {
       setFailure(t("Enter estimated users or revenue for each month, or remove the empty month."));
       return;
@@ -318,7 +325,7 @@ function ProjectFields({ project, currentHandle, manageOwners = true }: { projec
           monthlyEstimates: estimates.map(({ month, users, revenue, currency }) => ({
             month, users: users === "" ? null : Number(users), revenue: revenue === "" ? null : Number(revenue), currency,
           })),
-          tags: technologies, aiStack,
+          tags: technologies, aiStack, links,
           images: images.map((image) => "id" in image ? { id: image.id, kind: image.kind } : { data: image.data, kind: image.kind }),
         }),
       });
@@ -336,10 +343,10 @@ function ProjectFields({ project, currentHandle, manageOwners = true }: { projec
         <fieldset className={styles.editorSection}>
           <legend><span><FileText size={17} aria-hidden />{t("Product details")}</span></legend>
           <label>{t("Product name")}
-            <input name="name" dir="auto" minLength={2} maxLength={80} defaultValue={project?.name} required />
+            <input name="name" dir="auto" minLength={2} maxLength={80} defaultValue={project?.name ?? shared?.name} required />
           </label>
           <label>{t("Short description")}
-            <input name="tagline" dir="auto" minLength={5} maxLength={160} defaultValue={project?.tagline} required />
+            <input name="tagline" dir="auto" minLength={5} maxLength={160} defaultValue={project?.tagline ?? shared?.tagline} required />
           </label>
           <label>{t("About the product")}
             <textarea name="description" dir="auto" minLength={10} maxLength={4000} defaultValue={project?.description} required />
@@ -353,23 +360,24 @@ function ProjectFields({ project, currentHandle, manageOwners = true }: { projec
               options={Object.entries(stageLabels).map(([key, text]) => [key, t(text)] as const)} />
           </label>
           <label>{t("Product link")}
-            <input name="website" type="url" dir="ltr" placeholder="https://example.com" defaultValue={project?.website} required={needsWebsite} aria-describedby="product-link-hint" />
+            <input name="website" type="url" dir="ltr" placeholder="https://example.com" defaultValue={project?.website ?? shared?.website} required={needsWebsite} aria-describedby="product-link-hint" />
             <small id="product-link-hint">{needsWebsite ? t("Add a link people can visit to try your product.") : t("Optional while you are exploring an idea or building. Add it when your product is ready to try.")}</small>
           </label>
           <label>{t("GitHub repository")} <small>{t("Optional")}</small>
             <input name="repositoryUrl" type="url" dir="ltr" placeholder="https://github.com/owner/repository"
               defaultValue={project?.repositoryUrl ?? ""} />
           </label>
+          <ProjectLinksEditor initial={project?.links ?? []} onChange={setLinks} disabled={pending} />
         </fieldset>
       </div>
       <div className={styles.editorColumn}>
         <fieldset className={styles.editorSection} data-tone="technology">
           <legend><span><Code2 size={17} aria-hidden />{t("Technology stack")}</span></legend>
           <TechnologyPicker value={technologies} onChange={setTechnologies} disabled={pending} />
-          <div className={styles.stackField}>
-            <span>{t("AI models and agent harnesses")}</span>
-            <AiStackPicker value={aiStack} onChange={setAiStack} disabled={pending} label={t("Built with")} />
-          </div>
+        </fieldset>
+        <fieldset className={styles.editorSection} disabled={pending}>
+          <legend><span><Sparkles size={17} aria-hidden />{t("AI setup")} · {t("Optional")}</span></legend>
+          <ProjectSetupEditor value={aiStack} onChange={setAiStack} disabled={pending} />
         </fieldset>
         <fieldset className={styles.editorSection} data-tone="business" disabled={pending}>
           <legend><span><Wallet size={17} aria-hidden />{t("Business details")}</span></legend>
@@ -391,7 +399,7 @@ function ProjectFields({ project, currentHandle, manageOwners = true }: { projec
         </fieldset>}
       </div>
       {failure && <Status error>{failure}</Status>}
-      <button className="button primary" type="submit" disabled={pending || processing}>{pending ? t("Saving…") : project ? t("Save changes") : t("Publish product")}</button>
+      <button className="button primary" type="submit" disabled={pending || processing || !images.some(({ kind }) => kind !== "icon")}>{pending ? t("Saving…") : project ? t("Save changes") : t("Publish product")}</button>
     </form>
   );
 }
@@ -405,7 +413,7 @@ function EditProject({ slug, maker }: { slug: string; maker: Maker }) {
   return <ProjectFields key={slug} project={project.data} currentHandle={maker.handle} manageOwners={project.data.maker.handle === maker.handle} />;
 }
 
-export function Submit({ edit }: { edit: string }) {
+export function Submit({ edit, shared }: { edit: string; shared?: SharedProject }) {
   const t = useTranslator();
   const session = useResource<Maker | null>("/auth/me");
   const destination = edit ? `/submit?edit=${encodeURIComponent(edit)}` : "/submit";
@@ -417,7 +425,7 @@ export function Submit({ edit }: { edit: string }) {
           <Link href={`/login?next=${encodeURIComponent(destination)}`} className="button primary">{t("Sign in")}</Link>
           <Link href={`/register?next=${encodeURIComponent(destination)}`} className="button">{t("Sign up")}</Link>
         </div>
-      ) : edit ? <EditProject slug={edit} maker={session.data} /> : <ProjectFields currentHandle={session.data.handle} />}
+      ) : edit ? <EditProject slug={edit} maker={session.data} /> : <ProjectFields shared={shared} currentHandle={session.data.handle} />}
     </Page>
   );
 }

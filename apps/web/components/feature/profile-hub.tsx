@@ -2,8 +2,8 @@
 
 import { useTranslator } from "../ui/locale-provider";
 import { ArrowUpRight, Bookmark, ChevronRight, CircleHelp, LayoutDashboard, MessageSquare, Pencil, Plus, UserRound } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "../ui/locale-link";
+import { useRouter } from "../../lib/locale-navigation";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import type { Maker } from "../../lib/types";

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import Link from 'next/link';
+import Link from "../ui/locale-link";
 import { ArrowUpRight, Check, ChevronDown, Copy, ShieldCheck, Terminal } from 'lucide-react';
 import { useTranslator } from '../ui/locale-provider';
 import { agentSetupPrompt, agentTasks, type AgentTask } from '../../lib/agent-tasks';

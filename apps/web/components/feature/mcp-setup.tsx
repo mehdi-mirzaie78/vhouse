@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from "../ui/locale-link";
 import { Tabs } from 'radix-ui';
 import { ArrowUpRight, Bot, Check, Copy, FilePenLine, FolderOpen, FolderPlus, Link2, LoaderCircle, RefreshCw, ShieldCheck, Terminal, UserRound, type LucideIcon } from 'lucide-react';
 import { api } from '../../lib/api';
+import type { Maker } from '../../lib/types';
 import { agentSetupPrompt, agentTasks, type AgentTask } from '../../lib/agent-tasks';
 import { direction } from '../../lib/locale';
 import { Status, LoadError, isApiStatus, useResource } from './shared';
@@ -104,6 +105,7 @@ export function McpSetup({ task }: { task?: string }) {
   const [endpoint, setEndpoint] = useState('');
   const connections = useResource<Connection[]>('/agent/connections', version);
   const drafts = useResource<AgentDraft[]>('/agent/drafts', version);
+  const me = useResource<Maker | null>('/auth/me', version);
   const selectedKey: AgentTask = task && Object.hasOwn(agentTasks, task) ? task as AgentTask : 'project';
   const signInUrl = `/login?next=${encodeURIComponent(`/mcp?task=${selectedKey}`)}`;
   const signedOut = isApiStatus(connections.error, 401);
@@ -174,6 +176,7 @@ export function McpSetup({ task }: { task?: string }) {
         <h2 id="capabilities-heading">{t('MCP permissions')}</h2>
         <div><FolderPlus size={19} aria-hidden /><p>{t('Read the projects you own or co-own and your own profile.')}</p></div>
         <div><ShieldCheck size={19} aria-hidden /><p>{t('Prepare project and profile changes for you to review and approve.')}</p></div>
+        {me.data?.canUseAdminMcp && <div><Bot size={19} aria-hidden /><p><strong>{t('Admin MCP tools are active for your roles.')}</strong> {t('Your connected assistant can manage blog posts, articles, projects, users, roles, community moderation, newsletter, advertising, and subscriptions according to your role permissions.')}</p></div>}
       </section>
 
       <section className={s.setupSection} id="connect-agent" aria-labelledby="connect-heading">

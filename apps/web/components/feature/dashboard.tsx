@@ -2,7 +2,7 @@
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useState, type CSSProperties } from "react";
 import { stageLabels, type Project } from "../../lib/types";
 import { LoadError, isApiStatus, ProjectOwners, Status, useResource } from "./shared";
