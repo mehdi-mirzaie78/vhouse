@@ -198,6 +198,14 @@ test("tools directory moderates submissions, votes, sorting, filters, and projec
   assert.equal((await (await request("/tools/lovable", "GET", undefined, editorCookie)).json()).status, "rejected");
   assert.equal((await vote("lovable", true, voterCookie)).status, 404);
 
+  // Shared code hosts compare by repository, so two GitHub projects are not duplicates.
+  const repoTool = { ...aider, tagline: "ابزار نمونه روی یک مخزن گیت‌هاب" };
+  assert.equal((await request("/tools", "POST", { ...repoTool, name: "Repo Tool One", website: "https://github.com/acme/one" }, submitterCookie)).status, 201);
+  assert.equal((await request("/tools", "POST", { ...repoTool, name: "Repo Tool Two", website: "https://github.com/acme/two" }, submitterCookie)).status, 201);
+  const sameRepo = await request("/tools", "POST", { ...repoTool, name: "Repo Tool Three", website: "https://github.com/Acme/One/releases" }, submitterCookie);
+  assert.equal(sameRepo.status, 409);
+  assert.equal((await sameRepo.json()).slug, "repo-tool-one");
+
   // Deleting a voter removes their votes and updates cached counts.
   const { id: voterId } = await database.user.findUniqueOrThrow({ where: { handle: voter.handle } });
   assert.equal((await request(`/admin/users/${voterId}`, "DELETE", undefined, editorCookie)).status, 200);

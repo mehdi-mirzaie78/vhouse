@@ -44,9 +44,20 @@ function normalizedName(value: string) {
   return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
-function websiteHost(value: string) {
+// Many tools live on shared hosts (a GitHub repo, a marketplace page), so those compare by
+// owner/name path; every other website compares by host.
+const sharedHosts = new Set([
+  "github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "huggingface.co", "npmjs.com",
+  "pypi.org", "marketplace.visualstudio.com", "plugins.jetbrains.com", "chromewebstore.google.com",
+]);
+
+function websiteKey(value: string) {
   try {
-    return new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (!sharedHosts.has(host)) return host;
+    const path = url.pathname.toLowerCase().split("/").filter(Boolean).slice(0, 2).join("/");
+    return path ? `${host}/${path}` : "";
   } catch {
     return "";
   }
@@ -198,9 +209,9 @@ export class ToolsController {
     const user = await this.auth.require(request);
     const data = read(toolInput, body);
     const key = normalizedName(data.name);
-    const host = websiteHost(data.website);
+    const site = websiteKey(data.website);
     const existing = await this.database.tool.findMany({ select: { slug: true, name: true, website: true } });
-    const duplicate = existing.find((tool) => normalizedName(tool.name) === key || websiteHost(tool.website) === host);
+    const duplicate = existing.find((tool) => normalizedName(tool.name) === key || (site !== "" && websiteKey(tool.website) === site));
     if (duplicate) {
       throw new ConflictException({ message: "This tool is already listed or waiting for review.", slug: duplicate.slug });
     }
