@@ -64,6 +64,8 @@ model User {
   votes        Vote[]
   setups       Setup[]
   setupVotes   SetupVote[]
+  tools        Tool[]
+  toolVotes    ToolVote[]
   postVotes PostVote[]
   replyVotes ReplyVote[]
   following Follow[] @relation("following")
@@ -264,6 +266,54 @@ model SetupVote {
   user    User  @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@id([setupId, userId])
+  @@index([userId])
+}
+
+enum ToolCategory {
+  ide
+  ide_plugin
+  cli
+  app_builder
+  agent
+  code_review
+  other
+}
+
+model Tool {
+  id             String       @id @default(cuid())
+  slug           String       @unique
+  name           String
+  tagline        String
+  description    String
+  website        String
+  category       ToolCategory
+  tags           Json         @default("[]")
+  pricing        String
+  worksFromIran  String       @default("unknown")
+  iranPayment    String       @default("unknown")
+  persianSupport String       @default("unknown")
+  catalogId      String?
+  status         String       @default("pending")
+  voteCount      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  submitterId    String
+  submitter      User         @relation(fields: [submitterId], references: [id], onDelete: Cascade)
+  votes          ToolVote[]
+
+  @@index([status, createdAt, id])
+  @@index([status, voteCount, createdAt, id])
+  @@index([submitterId])
+}
+
+model ToolVote {
+  toolId String
+  userId String
+  tool   Tool @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  // Deleting a voter requires removing their votes and updating cached counts first.
+  user   User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([toolId, userId])
   @@index([userId])
 }
 

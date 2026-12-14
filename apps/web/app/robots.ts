@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 // Account, draft and API routes hold nothing worth indexing.
 const privatePaths = ["/api/", "/admin", "/dashboard", "/profile", "/messages", "/notifications", "/saved", "/following",
-  "/submit", "/login", "/register", "/setups/new", "/projects/*/edit"];
+  "/submit", "/login", "/register", "/setups/new", "/tools/new", "/projects/*/edit"];
 
 // Project images and avatars are served through the API proxy, so they stay crawlable for image search.
 const publicMedia = ["/", "/api/projects/*/images/", "/api/makers/*/avatar"];

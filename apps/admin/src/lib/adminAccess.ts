@@ -28,6 +28,7 @@ const RESOURCE_PERMISSIONS: Record<string, string> = {
   articles: "articles.read",
   projects: "projects.read",
   setups: "setups.read",
+  tools: "tools.read",
   users: "users.read",
   rbac: "rbac.manage",
   posts: "posts.read",

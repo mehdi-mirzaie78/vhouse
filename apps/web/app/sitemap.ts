@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 const date = (value?: string) => (value && !Number.isNaN(Date.parse(value)) ? new Date(value) : undefined);
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [projects, makers, posts, articles, setups] = await publicContent();
+  const [projects, makers, posts, articles, setups, tools] = await publicContent();
   const now = new Date();
   return [
     ...staticRoutes.map(({ path, priority, changeFrequency }) => ({ url: siteUrl(path), lastModified: now, changeFrequency, priority })),
@@ -29,5 +29,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: siteUrl(`/setups/${encodeURIComponent(setup.id)}`), lastModified: date(setup.updatedAt) ?? date(setup.createdAt), changeFrequency: "monthly" as const, priority: 0.5,
     })),
     ...setupExamples.map(({ slug }) => ({ url: siteUrl(`/setups/examples/${slug}`), changeFrequency: "monthly" as const, priority: 0.4 })),
+    ...tools.map((tool) => ({
+      url: siteUrl(`/tools/${encodeURIComponent(tool.slug)}`), lastModified: date(tool.createdAt), changeFrequency: "weekly" as const, priority: 0.5,
+    })),
   ];
 }

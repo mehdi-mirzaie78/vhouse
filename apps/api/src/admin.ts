@@ -22,6 +22,7 @@ import { articleInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
 import { PERMISSION_CATALOG, RbacService, normalizePermissions } from "./rbac";
 import { setupInput } from "./setups";
+import { toolCategory, toolStatus } from "./tools";
 import { tehranDay } from "./time";
 import { availability, category, postKind, read, registration, stage } from "./validation";
 import type { Prisma } from "./generated/prisma/client";
@@ -121,6 +122,10 @@ const adminSetupPatchSchema = setupInput
   .refine((v) => Object.values(v).some((item) => item !== undefined), {
     error: "حداقل یک فیلد برای ویرایش ستاپ ارسال کنید.",
   });
+
+const adminToolPatchSchema = z.object({
+  status: toolStatus,
+});
 
 const adminReportPatchSchema = z.object({
   resolved: z.boolean().default(true),
@@ -499,6 +504,18 @@ export class AdminService {
         });
       }
       await tx.setupVote.deleteMany({ where: { userId: id } });
+
+      const toolVotes = await tx.toolVote.findMany({
+        where: { userId: id },
+        select: { toolId: true },
+      });
+      for (const vote of toolVotes) {
+        await tx.tool.updateMany({
+          where: { id: vote.toolId, voteCount: { gt: 0 } },
+          data: { voteCount: { decrement: 1 } },
+        });
+      }
+      await tx.toolVote.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
     });
 
@@ -931,6 +948,59 @@ export class AdminService {
     if (!existing) throw new NotFoundException("ستاپ مورد نظر پیدا نشد.");
     await this.db.setup.delete({ where: { id } });
     return { id, deleted: true };
+  }
+
+  async listTools(query: Record<string, string | undefined>) {
+    const { page, limit, search, sortBy, sortOrder } = paginate(query);
+    const where: Prisma.ToolWhereInput = {
+      status: read(toolStatus.default("pending"), query.status),
+      ...(search
+        ? {
+            OR: [
+              { name: { contains: search } },
+              { tagline: { contains: search } },
+              { slug: { contains: search } },
+            ],
+          }
+        : {}),
+      ...(query.category ? { category: read(toolCategory, query.category) } : {}),
+    };
+
+    const allowedSort = new Set(["createdAt", "voteCount", "name"]);
+    const orderField = sortBy && allowedSort.has(sortBy) ? sortBy : "createdAt";
+
+    const [total, rows] = await Promise.all([
+      this.db.tool.count({ where }),
+      this.db.tool.findMany({
+        where,
+        include: { submitter: { select: makerSelect } },
+        orderBy: { [orderField]: sortOrder },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    return listResult(rows, total, page, limit);
+  }
+
+  async getTool(id: string) {
+    const tool = await this.db.tool.findUnique({
+      where: { id },
+      include: { submitter: { select: makerSelect } },
+    });
+    if (!tool) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
+    return tool;
+  }
+
+  async moderateTool(id: string, rawInput: unknown) {
+    const existing = await this.db.tool.findUnique({ where: { id }, select: { id: true } });
+    if (!existing) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
+    const data = read(adminToolPatchSchema, rawInput);
+    return this.db.tool.update({
+      where: { id },
+      data,
+      include: { submitter: { select: makerSelect } },
+    });
   }
 
   async listGroups(query: Record<string, string | undefined>) {
@@ -1720,6 +1790,24 @@ export class AdminController {
   async deleteSetup(@Param("id") id: string, @Req() req: Request) {
     await this.rbac.requireAdmin(req, "setups.delete");
     return this.admin.deleteSetup(id);
+  }
+
+  @Get("tools")
+  async tools(@Query() query: Record<string, string | undefined>, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "tools.read");
+    return this.admin.listTools(query);
+  }
+
+  @Get("tools/:id")
+  async tool(@Param("id") id: string, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "tools.read");
+    return this.admin.getTool(id);
+  }
+
+  @Patch("tools/:id")
+  async moderateTool(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "tools.moderate");
+    return this.admin.moderateTool(id, body);
   }
 
   @Get("groups")
