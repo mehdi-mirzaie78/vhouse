@@ -35,7 +35,7 @@ test("Explore opens from the dock and separates image controls from project navi
   await reel.getByRole("button", { name: /View Image 2/ }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByText("1 of 4")).toBeVisible();
+  await expect(page.getByRole("heading", { name: first.name })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const vote = reel.getByRole("button", { name: /Vote for/ });
@@ -94,5 +94,5 @@ test("desktop Explore filters projects and resets the reel position", async ({ p
   await search.fill(first.name);
   await expect(page.getByRole("heading", { name: first.name })).toBeInViewport();
   await page.getByRole("button", { name: "Clear search" }).click();
-  await expect(page.getByText("1 of 4")).toBeVisible();
+  await expect(page.getByRole("heading", { name: first.name })).toBeInViewport();
 });
