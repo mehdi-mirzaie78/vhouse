@@ -150,6 +150,15 @@ function ToolFeed({ query, category, tag, sort, session, onClear }: {
   const items = resource.data.items.map((tool) => ({ ...tool, ...votes[tool.slug] }));
   // Keep "most votes" in order after a vote changes a count; the other sorts come from the API.
   if (sort === "top") items.sort((a, b) => b.votes - a.votes || b.createdAt.localeCompare(a.createdAt));
+  // An empty directory needs its first submission, not a hint to clear filters nobody set.
+  if (!items.length && !query && !category && !tag) return (
+    <div className={styles.empty}>
+      <Wrench size={26} aria-hidden />
+      <h2>{t("No tools listed yet.")}</h2>
+      <p>{t("Know a tool builders should try? Submit it. Editors review new tools before they appear here.")}</p>
+      <Link className="button primary" href="/tools/new">{t("Submit the first tool")} <ArrowUpRight size={16} aria-hidden /></Link>
+    </div>
+  );
   if (!items.length) return (
     <div className={styles.empty}>
       <Wrench size={26} aria-hidden />
