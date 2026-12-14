@@ -1,19 +1,16 @@
 "use client";
 
 import { Languages } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { localeCookie } from "../../lib/locale";
+import { localePath } from "../../lib/locale-path";
 import { useLocale } from "../ui/locale-provider";
 
 export function LanguageSwitcher() {
   const locale = useLocale();
-  const router = useRouter();
   const next = locale === "fa" ? "en" : "fa";
   const label = next === "en" ? "English" : "فارسی";
 
   function switchLanguage() {
-    document.cookie = `${localeCookie}=${next}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
-    router.refresh();
+    window.location.assign(localePath(window.location.pathname + window.location.search + window.location.hash, next));
   }
 
   return (

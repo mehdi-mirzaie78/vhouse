@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { redirect } from "../../lib/locale-redirect";
 
-export default function DashboardPage() {
-  redirect("/profile");
+export default async function DashboardPage() {
+  await redirect("/profile");
 }

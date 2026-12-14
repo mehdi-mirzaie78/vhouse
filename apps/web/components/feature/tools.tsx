@@ -4,7 +4,7 @@ import { FilterSelect } from "../ui/select";
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { ArrowUpRight, Bot, Check, Code, GitPullRequest, Heart, Puzzle, Sparkles, Terminal, Wrench, type LucideIcon } from "lucide-react";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import { textDirection } from "../../lib/text-direction";

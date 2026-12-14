@@ -1,5 +1,5 @@
 import { getTranslator } from "../lib/locale-server";
-import Link from "next/link";
+import Link from "../components/ui/locale-link";
 import { ArrowDown, ArrowRight, ArrowUpRight, HandHelping, MessageCircle, Users } from "lucide-react";
 import { RocketLaunchIcon, SparkleIcon } from "@phosphor-icons/react/dist/ssr";
 import { HomeCommunity } from "../components/hub/hub";

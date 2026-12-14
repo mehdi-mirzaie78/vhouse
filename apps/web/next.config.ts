@@ -4,6 +4,7 @@ const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:4000";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  skipProxyUrlNormalize: true,
   // Production checks source and its own generated routes, not stale browser-test caches.
   typescript: { tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json" },
   // Next.js blocks /_next dev requests from any host but the one the dev
@@ -31,6 +32,8 @@ const config: NextConfig = {
   },
   async redirects() {
     return [
+      { source: "/en/makers", destination: "/en/builders", permanent: false },
+      { source: "/en/makers/:handle", destination: "/en/builders/:handle", permanent: false },
       { source: "/makers", destination: "/builders", permanent: false },
       { source: "/makers/:handle", destination: "/builders/:handle", permanent: false },
     ];

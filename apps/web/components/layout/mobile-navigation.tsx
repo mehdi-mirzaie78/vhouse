@@ -2,8 +2,8 @@
 
 import { useTranslator } from "../ui/locale-provider";
 import { ChatsCircleIcon, CompassIcon, FilmStripIcon, HouseIcon, UserCircleIcon, UsersThreeIcon } from "@phosphor-icons/react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "../ui/locale-link";
+import { useRouter } from "../../lib/locale-navigation";
 import { startTransition, useOptimistic, type CSSProperties } from "react";
 
 const destinations = [

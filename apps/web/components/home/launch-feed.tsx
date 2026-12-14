@@ -2,7 +2,7 @@
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { isCurrentLaunchWeek, isPreviousLaunchWeek } from "../../lib/launch-week";

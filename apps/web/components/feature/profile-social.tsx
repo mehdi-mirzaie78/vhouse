@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, MessageSquare, UserPlus } from "lucide-react";
 import { FaGithub, FaLinkedin, FaTelegram, FaXTwitter } from "react-icons/fa6";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { Popover } from "radix-ui";
 import { useState, type ReactNode } from "react";
 import { api } from "../../lib/api";

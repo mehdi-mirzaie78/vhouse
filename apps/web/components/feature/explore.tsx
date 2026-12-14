@@ -2,7 +2,7 @@
 
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand, Info, Pause, Play, Search, X } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { compareProjectRank, getProjectLevel } from "../../lib/project-ranking";

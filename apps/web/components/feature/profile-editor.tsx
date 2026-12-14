@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import Image from "next/image";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ApiError, api } from "../../lib/api";

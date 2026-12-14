@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { redirect } from "../../lib/locale-redirect";
 
 export default async function HelpRedirect({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -8,5 +8,5 @@ export default async function HelpRedirect({ searchParams }: {
     if (key === "tab") continue;
     for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, item);
   }
-  redirect(`/community?${query}`);
+  await redirect(`/community?${query}`);
 }

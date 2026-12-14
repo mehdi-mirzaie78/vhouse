@@ -1,6 +1,6 @@
 "use client";
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import Link from "../ui/locale-link";
+import { usePathname } from "../../lib/locale-navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { textDirection } from '../../lib/text-direction';

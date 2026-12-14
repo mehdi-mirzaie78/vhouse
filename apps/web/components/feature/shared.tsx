@@ -2,10 +2,10 @@
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname } from "../../lib/locale-navigation";
 import { AgentHint } from "./agent-hint";
 import { agentTaskForPath, type AgentTask } from "../../lib/agent-tasks";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronDown, Code2 } from "lucide-react";
 import { ArrowFatUpIcon, ArrowUpRightIcon, ChatCircleIcon, CircleNotchIcon, FlaskIcon, GitBranchIcon, HammerIcon, LightbulbIcon, RocketLaunchIcon, TrendUpIcon, TrophyIcon, type Icon } from "@phosphor-icons/react";
@@ -238,7 +238,7 @@ export function Vote({ project, className, variant, onVote }: {
       onVote?.(updated);
     } catch (error) {
       if (isApiStatus(error, 401)) {
-        window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+        window.location.assign(`${/^\/en(?:\/|$)/.test(window.location.pathname) ? "/en" : ""}/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       } else {
         setFailed(true);
       }

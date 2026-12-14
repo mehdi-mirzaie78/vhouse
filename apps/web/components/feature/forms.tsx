@@ -1,8 +1,10 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "../ui/locale-link";
+import { useLocale } from "../ui/locale-provider";
+import { localePath } from "../../lib/locale-path";
+import { useRouter } from "../../lib/locale-navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Code2, Eye, EyeOff, FileText, Lightbulb, Link2, MailCheck, Sparkles, UserRoundPlus, Wallet } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
@@ -38,6 +40,7 @@ function errorMessage(error: unknown, fallback: string) {
 export function AuthForm({ register, next, embedded, oauthError }: { register?: boolean; next: string; embedded?: boolean; oauthError?: string }) {
   const t = useTranslator();
   const router = useRouter();
+  const locale = useLocale();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
   const [verificationStep, setVerificationStep] = useState(false);
@@ -125,7 +128,7 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
   }
 
   function startOAuth(provider: "google" | "github") {
-    const query = new URLSearchParams({ screen: register ? "register" : "login", next: safeDestination(next) });
+    const query = new URLSearchParams({ screen: register ? "register" : "login", next: localePath(safeDestination(next), locale) });
     window.location.assign("/api/auth/oauth/" + provider + "?" + query.toString());
   }
 

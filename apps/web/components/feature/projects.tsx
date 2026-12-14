@@ -3,7 +3,7 @@
 import { ProjectLinkButton } from "./project-links";
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Code2, Sparkles } from "lucide-react";
 import { ArrowFatUpIcon, ArrowUpRightIcon, CalendarDotsIcon, ChatsCircleIcon, ClockCounterClockwiseIcon, GithubLogoIcon, PencilSimpleIcon, PlusIcon, ShareNetworkIcon, SquaresFourIcon, TrophyIcon, UsersThreeIcon, WalletIcon } from "@phosphor-icons/react";

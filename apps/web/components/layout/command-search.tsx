@@ -2,8 +2,8 @@
 
 import { useTranslator } from "../ui/locale-provider";
 import { ArrowUpRight, Box, MessageSquare, Search, UserRound, X } from "lucide-react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "../ui/locale-link";
+import { usePathname } from "../../lib/locale-navigation";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { api } from "../../lib/api";
 import { projectOwners, type Maker, type Post, type Project } from "../../lib/types";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "../../lib/locale-navigation";
 import { DownloadSimpleIcon, ExportIcon, PlusSquareIcon, XIcon } from "@phosphor-icons/react";
 import { useTranslator } from "../ui/locale-provider";
 import styles from "./install-prompt.module.css";

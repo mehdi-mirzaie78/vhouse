@@ -1,5 +1,5 @@
 import { getTranslator } from "../../lib/locale-server";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { Brand } from "./brand";
 import { SocialLinks } from "./social-links";
 import { HandHeartIcon, RocketLaunchIcon, SparkleIcon, TelegramLogoIcon } from "@phosphor-icons/react/dist/ssr";

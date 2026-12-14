@@ -3,7 +3,7 @@
 import { CaretLeftIcon, CaretRightIcon, CornersOutIcon, DeviceMobileIcon, DeviceTabletIcon, ImageIcon, ImagesIcon, MonitorIcon } from "@phosphor-icons/react";
 import { ImageOff } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent, type CSSProperties } from "react";
 import { getDemoProject } from "../../lib/demo-projects";
 import { projectImageKindLabels, projectScreens, projectShowcase, type Project, type ProjectImage } from "../../lib/types";

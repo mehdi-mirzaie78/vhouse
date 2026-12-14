@@ -1,7 +1,7 @@
 "use client";
 
 import { CaretLeftIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "../../lib/locale-navigation";
 import { useEffect, useState } from "react";
 import { useTranslator } from "../ui/locale-provider";
 

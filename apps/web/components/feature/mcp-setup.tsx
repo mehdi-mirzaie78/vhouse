@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
+import Link from "../ui/locale-link";
 import { Tabs } from 'radix-ui';
 import { ArrowUpRight, Bot, Check, Copy, FilePenLine, FolderOpen, FolderPlus, Link2, LoaderCircle, RefreshCw, ShieldCheck, Terminal, UserRound, type LucideIcon } from 'lucide-react';
 import { api } from '../../lib/api';

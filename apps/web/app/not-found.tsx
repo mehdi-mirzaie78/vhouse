@@ -1,5 +1,5 @@
 import { getTranslator } from "../lib/locale-server";
-import Link from "next/link";
+import Link from "../components/ui/locale-link";
 
 export default async function NotFound() {
   const t = await getTranslator();

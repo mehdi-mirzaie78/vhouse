@@ -3,7 +3,7 @@
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { ArrowUpRight, FolderOpen, Handshake, Layers, MessageSquare, Pencil, Search, Sparkles, UserRound } from "lucide-react";
-import Link from "next/link";
+import Link from "../ui/locale-link";
 import { useState } from "react";
 import { availabilityLabels, postTopicLabels, type Maker, type MakerPageData, type PostKind } from "../../lib/types";
 import { compareProjectRank } from "../../lib/project-ranking";

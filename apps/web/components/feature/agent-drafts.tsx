@@ -1,8 +1,8 @@
 'use client';
 import { useState } from 'react';
-import Link from 'next/link';
+import Link from "../ui/locale-link";
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
+import { usePathname } from "../../lib/locale-navigation";
 import { Bot } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { AiTool, ProjectAiTool, Project, ProjectImageKind } from '../../lib/types';
