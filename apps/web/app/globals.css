@@ -375,7 +375,7 @@ dialog[open]::backdrop {
     width: min(460px, calc(100% - 2 * max(10px, env(safe-area-inset-left), env(safe-area-inset-right))));
     margin-inline: auto;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
     gap: 3px;
     padding: 5px;
     border-radius: 25px;
@@ -409,7 +409,7 @@ dialog[open]::backdrop {
     display: block;
     inset-block: 5px;
     inset-inline-start: 5px;
-    width: calc((100% - 22px) / 5);
+    width: calc((100% - 10px + 3px) / var(--tab-count) - 3px);
     translate: calc(var(--active-tab) * (100% + 3px));
     border: 1px solid #d5fa623b;
     border-radius: 19px;
@@ -433,7 +433,7 @@ dialog[open]::backdrop {
     border-radius: 19px;
     background: transparent;
     color: #c5c8d1;
-    font: 650 .7rem/1.15 var(--body-font);
+    font: 650 min(.7rem, 3vw)/1.15 var(--body-font);
     text-align: center;
     overflow-wrap: anywhere;
     touch-action: manipulation;
