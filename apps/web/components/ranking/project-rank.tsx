@@ -17,7 +17,7 @@ const tierMotion = [
   { scale: [1, 1.3, 1.08, 1], rotate: [0, -13, 8, 0], y: [0, -8, -3, 0] },
 ];
 
-const tierIcons = [PiPlantFill, PiLightningFill, PiMedalFill, PiRocketLaunchFill, PiCrownSimpleFill] as const;
+export const tierIcons = [PiPlantFill, PiLightningFill, PiMedalFill, PiRocketLaunchFill, PiCrownSimpleFill] as const;
 
 export function CardRank({ votes, rank, hot, weekly }: {
   votes: number;

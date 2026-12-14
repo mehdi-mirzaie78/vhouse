@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand, Info, Pause, Play, Search, Trophy, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand, Info, Pause, Play, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { getProjectLevel } from "../../lib/project-ranking";
-import { projectOwners, projectScreens, type Project } from "../../lib/types";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { compareProjectRank, getProjectLevel } from "../../lib/project-ranking";
+import { LevelCrest } from "../ranking/level-crest";
+import { tierIcons } from "../ranking/project-rank";
+import { categoryLabels, projectKindLabels, projectOwners, projectScreens, stageLabels, type Project } from "../../lib/types";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { useFormats, useLocale, useTranslator } from "../ui/locale-provider";
 import { MediaViewer } from "./media-viewer";
@@ -26,6 +28,11 @@ export function Explore() {
   const feed = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  // Keep the reel at its pre-keyboard height so opening search never reflows the page.
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [frozen, setFrozen] = useState<number>();
+  const leader = useMemo(() => data?.filter(({ votes }) => votes > 0).sort(compareProjectRank)[0]?.slug, [data]);
   const projects = useMemo(() => {
     const term = normalizeSearch(query);
     return data?.filter((p) => !term || normalizeSearch([
@@ -38,24 +45,39 @@ export function Explore() {
     setActive(0);
   }
 
+  useLayoutEffect(() => {
+    if (searching) input.current?.focus({ preventScroll: true });
+  }, [searching]);
+
+  function openSearch() {
+    setFrozen(root.current?.getBoundingClientRect().height);
+    setSearching(true);
+  }
+
+  function closeSearch() {
+    changeQuery("");
+    setSearching(false);
+    setFrozen(undefined);
+  }
+
   function step(direction: number) {
     const el = feed.current;
     if (el) el.scrollTo({ top: (active + direction) * el.clientHeight, behavior: reduced ? "instant" : "smooth" });
   }
 
   return (
-    <div className={styles.explore}>
+    <div ref={root} className={styles.explore} style={frozen ? { height: frozen } : undefined}>
       <header className={styles.header}>
         {searching ? <div className={styles.search}>
           <Search size={19} aria-hidden />
-          <input autoFocus type="search" dir="auto" value={query} aria-label={t("Search products")}
+          <input ref={input} type="search" enterKeyHint="search" dir="auto" value={query} aria-label={t("Search products")}
             placeholder={t("Search by project, maker or technology")} onChange={(event) => changeQuery(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Escape") { changeQuery(""); setSearching(false); }
+              if (event.key === "Escape") closeSearch();
               if (event.key === "Enter") feed.current?.focus();
             }} />
-          <button aria-label={t("Clear search")} onClick={() => { changeQuery(""); setSearching(false); }}><X size={19} /></button>
-        </div> : <button className={styles.round} aria-label={t("Search products")} onClick={() => setSearching(true)}><Search size={21} /></button>}
+          <button aria-label={t("Clear search")} onClick={closeSearch}><X size={19} /></button>
+        </div> : <button className={styles.round} aria-label={t("Search products")} onClick={openSearch}><Search size={21} /></button>}
         {!!projects?.length && <div className={styles.steps}>
           <button className={styles.round} disabled={!active} aria-label={t("Previous project")} onClick={() => step(-1)}><ChevronUp /></button>
           <button className={styles.round} disabled={active === projects.length - 1} aria-label={t("Next project")} onClick={() => step(1)}><ChevronDown /></button>
@@ -84,7 +106,7 @@ export function Explore() {
             <article key={project.slug} inert={active !== index} aria-hidden={active !== index} className={styles.reel} aria-label={project.name}>
               {Math.abs(index - active) <= 1 && <Reel project={{ ...project, ...votes[project.slug] }}
                 onVote={(result) => setVotes((old) => ({ ...old, [project.slug]: result }))} active={active === index}
-                playing={autoplay ?? !reduced} setPlaying={setAutoplay} hint={hint && !index} />}
+                playing={autoplay ?? !reduced} setPlaying={setAutoplay} hint={hint && !index} top={project.slug === leader} />}
             </article>
           ))}
         </div>}
@@ -92,15 +114,17 @@ export function Explore() {
   );
 }
 
-function Reel({ project, active, playing, setPlaying, hint, onVote }: {
+function Reel({ project, active, playing, setPlaying, hint, top, onVote }: {
   onVote: (result: Pick<Project, "votes" | "voted">) => void;
-  project: Project; active: boolean; playing: boolean; setPlaying: (value: boolean) => void; hint: boolean;
+  project: Project; active: boolean; playing: boolean; setPlaying: (value: boolean) => void; hint: boolean; top: boolean;
 }) {
   const t = useTranslator();
   const locale = useLocale();
-  const { formatNumber } = useFormats();
+  const { formatDate, formatNumber } = useFormats();
   const [failed, setFailed] = useState<string[]>([]);
   const tier = getProjectLevel(project.votes);
+  const TierIcon = tierIcons[tier.level - 1];
+  const stack = [...project.tags.map((tag) => `#${tag}`), ...(project.aiStack ?? []).map(({ name }) => name)];
   const screens = projectScreens(project).filter(({ url }) => !failed.includes(url));
   const count = screens.length;
   const [portrait, setPortrait] = useState(false);
@@ -118,8 +142,6 @@ function Reel({ project, active, playing, setPlaying, hint, onVote }: {
   const items = screens.map(({ url }, i) => ({
     url, alt: t("Image {index} of {name}", { index: formatNumber(i + 1), name: project.name }),
   }));
-  const Back = rtl ? ChevronRight : ChevronLeft;
-  const Forward = rtl ? ChevronLeft : ChevronRight;
 
   useEffect(() => {
     const visibility = () => setHidden(document.hidden);
@@ -151,14 +173,14 @@ function Reel({ project, active, playing, setPlaying, hint, onVote }: {
 
   return (
     <>
+      {count > 0 && <Image unoptimized loading={active ? "eager" : "lazy"} fill src={items[current].url} className={styles.blur} alt=""
+        onLoad={({ currentTarget: img }) => setPortrait(img.naturalHeight > 1.6 * img.naturalWidth)} />}
       <div className={styles.media} onKeyDown={(event) => {
         if (count < 2 || viewing || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
         event.preventDefault();
         choose(current + ((event.key === "ArrowLeft") === rtl ? 1 : -1));
       }}>
         {count > 0 ? <>
-          <Image unoptimized loading={active ? "eager" : "lazy"} fill src={items[current].url} className={styles.blur} alt=""
-            onLoad={({ currentTarget: img }) => setPortrait(img.naturalHeight > 1.6 * img.naturalWidth)} />
           <div className={styles.gallery} data-portrait={portrait} data-dragging={drag !== null} role="group" aria-label={t("Project images")}
             style={{ "--drag": `${count > 1 ? drag ?? 0 : (drag ?? 0) / 4}px` } as CSSProperties}
             onPointerDown={(event) => {
@@ -198,8 +220,8 @@ function Reel({ project, active, playing, setPlaying, hint, onVote }: {
                 data-playing={running && i === current} aria-label={t("Image {index}", { index: formatNumber(i + 1) })}
                 onClick={() => choose(i)} />)}
             </div>
-            <button className={styles.round} aria-label={t("Previous image")} onClick={() => choose(current - 1)}><Back size={20} /></button>
-            <button className={styles.round} aria-label={t("Next image")} onClick={() => choose(current + 1)}><Forward size={20} /></button>
+            <button className={styles.round} aria-label={t("Previous image")} onClick={() => choose(current - 1)}><ChevronLeft size={20} /></button>
+            <button className={styles.round} aria-label={t("Next image")} onClick={() => choose(current + 1)}><ChevronRight size={20} /></button>
           </div>}
         </> : <div className={styles.blank}><ProjectIcon project={project} size="lg" /><bdi>{project.name}</bdi></div>}
       </div>
@@ -207,24 +229,56 @@ function Reel({ project, active, playing, setPlaying, hint, onVote }: {
         <div className={styles.identity}>
           <ProjectIcon project={project} />
           <div className={styles.title}>
-            <h2 dir="auto">{project.name}</h2>
+            <div className={styles.name}>
+              <h2 dir="auto">{project.name}</h2>
+              {top && <Fire label={t("Top project")} />}
+            </div>
             <div className={styles.maker}><MakerAvatar maker={project.maker} className={styles.avatar} /><bdi>{project.maker.name}</bdi></div>
           </div>
           <Vote project={project} variant="compact" className={styles.vote} onVote={onVote} />
         </div>
         <p className={styles.tagline} dir="auto">{project.tagline}</p>
         {project.description !== project.tagline && <p className={styles.description} dir="auto">{project.description}</p>}
-        <div className={styles.level}>
-          <strong><Trophy size={15} aria-hidden />{t("Level")} {formatNumber(tier.level)} · {t(tier.name)}</strong>
-          <progress aria-label={t("Project level progress")} max={1} value={tier.progress} />
-          <span>{tier.next ? t("{count} votes to level {level}", { count: formatNumber(tier.next.minimum - project.votes), level: formatNumber(tier.next.level) }) : t("Highest project level")}</span>
+        <div className={styles.level} data-level={tier.level}>
+          <div className={styles.crest}><LevelCrest category={project.category} level={tier.level} compact /></div>
+          <span className={styles.emblem} aria-hidden><TierIcon size={15} /></span>
+          <strong>{t("Level")} {formatNumber(tier.level)} · {t(tier.name)}</strong>
+          <span className={styles.meter} style={{ "--progress": tier.progress } as CSSProperties}>
+            <progress aria-label={t("Project level progress")} max={1} value={tier.progress} />
+          </span>
+          <span className={styles.toNext}>{tier.next ? t("{count} votes to level {level}", { count: formatNumber(tier.next.minimum - project.votes), level: formatNumber(tier.next.level) }) : t("Highest project level")}</span>
         </div>
+        <dl className={styles.facts}>
+          <div><dt>{t("Total votes")}</dt><dd>{formatNumber(project.votes)}</dd></div>
+          <div><dt>{t("Stage")}</dt><dd>{t(stageLabels[project.stage])}</dd></div>
+          <div><dt>{t("Category")}</dt><dd>{t(categoryLabels[project.category])}</dd></div>
+          {project.kind && <div><dt>{t("Project type")}</dt><dd>{t(projectKindLabels[project.kind])}</dd></div>}
+          <div><dt>{t("Launch date")}</dt><dd>{formatDate(project.createdAt)}</dd></div>
+        </dl>
+        {stack.length > 0 && <div className={styles.chips}>
+          {stack.map((item, i) => <span key={`${i}:${item}`} dir="auto">{item}</span>)}
+        </div>}
         <div className={styles.actions}>
-          {project.website && <a className={styles.visit} href={project.website} target="_blank" rel="noopener noreferrer">{t("Visit website")}<ArrowUpRight size={19} aria-hidden /></a>}
-          <Link prefetch={false} href={`/projects/${encodeURIComponent(project.slug)}`}><Info size={19} aria-hidden />{t("Details")}</Link>
+          {project.website && <a className={styles.visit} href={project.website} target="_blank" rel="noopener noreferrer">{t("Visit website")}<ArrowUpRight size={20} aria-hidden /></a>}
+          <Link prefetch={false} href={`/projects/${encodeURIComponent(project.slug)}`}><Info size={20} aria-hidden />{t("Details")}</Link>
         </div>
       </div>
       {viewing && count > 0 && <MediaViewer items={items} start={current} onClose={() => view(false)} />}
     </>
+  );
+}
+
+/** A cartoon flame that flickers beside the name of the current top-voted project. */
+function Fire({ label }: { label: string }) {
+  return (
+    <span className={styles.fire} role="img" aria-label={label} title={label}>
+      <svg viewBox="0 0 24 32" aria-hidden>
+        <path className={styles.flameOuter} d="M12 1c1 6 7 9 7 17a7 7 0 0 1-14 0c0-3 1.5-5 3-6.5.1 2.5 1.6 3.5 2.6 3.5C9 10 10 5 12 1Z" />
+        <path className={styles.flameMid} d="M12 11c1 3 4.5 4.5 4.5 8.5a4.5 4.5 0 0 1-9 0c0-2 1-3.2 2-4 .3 1.3 1 2 1.8 2C10.6 15 11 13 12 11Z" />
+        <path className={styles.flameCore} d="M12 18.5c.8 1.5 2.3 2.2 2.3 3.8a2.3 2.3 0 0 1-4.6 0c0-1.3 1-2.2 2.3-3.8Z" />
+        <circle className={styles.ember} cx="6" cy="9" r="1.2" />
+        <circle className={styles.ember} cx="18.5" cy="6" r="1" />
+      </svg>
+    </span>
   );
 }

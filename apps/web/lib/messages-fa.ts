@@ -954,6 +954,7 @@ export const persian: Readonly<Record<string, string>> = {
   "Total votes": "کل رأی‌ها",
   "Track your projects, edit details, and post progress updates.": "پروژه‌هایتان را دنبال کنید، جزئیات را ویرایش کنید و گزارش پیشرفت منتشر کنید.",
   "The verification code is incorrect or has expired.": "کد تأیید نادرست است یا اعتبارش تمام شده است.",
+  "Top project": "پروژهٔ برتر",
   "Trending": "پرطرفدار",
   "Try again": "تلاش دوباره",
   "Twenty new ice puzzles and a level editor.": "بیست معمای یخی تازه و ویرایشگر مرحله.",
