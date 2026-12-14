@@ -89,6 +89,18 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
     })(window, document, "clarity", "script", "zsx1huqjyb");`}
         </Script>
+        <Script id="google-tag-manager" strategy="afterInteractive">
+          {`window.dataLayer = window.dataLayer || [];
+function gtag(){window.dataLayer.push(arguments);}
+gtag('js', new Date());
+(function(w,d){
+  var s=d.createElement('script');
+  s.async=true;
+  s.src='https://www.googletagmanager.com/gtm.js?id=GTM-WHZXBBKJ';
+  var first=d.getElementsByTagName('script')[0];
+  first.parentNode.insertBefore(s,first);
+})(window,document);`}
+        </Script>
       </body>
     </html>
   );
