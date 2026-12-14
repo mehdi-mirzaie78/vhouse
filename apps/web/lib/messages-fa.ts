@@ -641,6 +641,8 @@ export const persian: Readonly<Record<string, string>> = {
   "Help requests": "درخواست‌های کمک",
   "Hi, I'm new here": "سلام، تازه به اینجا آمده‌ام",
   "Highest project level": "بالاترین سطح پروژه",
+  "Needs 1 vote to reach level {level}": "۱ رأی دیگر تا سطح {level}",
+  "Needs {count} votes to reach level {level}": "{count} رأی دیگر تا سطح {level}",
   "Home": "خانه",
   "How are your products doing?": "پروژه‌هایتان چطور پیش می‌روند؟",
   "How do you brief the model, check its output, and iterate?": "چطور کار را برای مدل توضیح می‌دهید، خروجی را بررسی می‌کنید و آن را بهبود می‌دهید؟",

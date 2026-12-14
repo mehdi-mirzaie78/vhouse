@@ -7,7 +7,7 @@ import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { compareProjectRank, getProjectLevel } from "../../lib/project-ranking";
 import { LevelCrest } from "../ranking/level-crest";
-import { tierIcons } from "../ranking/project-rank";
+import { TierGlyph } from "../ranking/tier-glyph";
 import { categoryLabels, projectKindLabels, projectOwners, projectScreens, stageLabels, type Project } from "../../lib/types";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { useFormats, useLocale, useTranslator } from "../ui/locale-provider";
@@ -123,7 +123,7 @@ function Reel({ project, active, playing, setPlaying, hint, top, onVote }: {
   const { formatDate, formatNumber } = useFormats();
   const [failed, setFailed] = useState<string[]>([]);
   const tier = getProjectLevel(project.votes);
-  const TierIcon = tierIcons[tier.level - 1];
+  const votesToNext = tier.next ? tier.next.minimum - project.votes : 0;
   const stack = [...project.tags.map((tag) => `#${tag}`), ...(project.aiStack ?? []).map(({ name }) => name)];
   const screens = projectScreens(project).filter(({ url }) => !failed.includes(url));
   const count = screens.length;
@@ -241,12 +241,14 @@ function Reel({ project, active, playing, setPlaying, hint, top, onVote }: {
         {project.description !== project.tagline && <p className={styles.description} dir="auto">{project.description}</p>}
         <div className={styles.level} data-level={tier.level}>
           <div className={styles.crest}><LevelCrest category={project.category} level={tier.level} compact /></div>
-          <span className={styles.emblem} aria-hidden><TierIcon size={15} /></span>
+          <span className={styles.emblem} aria-hidden><TierGlyph level={tier.level} /></span>
           <strong>{t("Level")} {formatNumber(tier.level)} · {t(tier.name)}</strong>
+          <span className={styles.toNext}>{tier.next
+            ? t(votesToNext === 1 ? "Needs 1 vote to reach level {level}" : "Needs {count} votes to reach level {level}", { count: formatNumber(votesToNext), level: formatNumber(tier.next.level) })
+            : t("Highest project level")}</span>
           <span className={styles.meter} style={{ "--progress": tier.progress } as CSSProperties}>
             <progress aria-label={t("Project level progress")} max={1} value={tier.progress} />
           </span>
-          <span className={styles.toNext}>{tier.next ? t("{count} votes to level {level}", { count: formatNumber(tier.next.minimum - project.votes), level: formatNumber(tier.next.level) }) : t("Highest project level")}</span>
         </div>
         <dl className={styles.facts}>
           <div><dt>{t("Total votes")}</dt><dd>{formatNumber(project.votes)}</dd></div>
@@ -273,11 +275,14 @@ function Fire({ label }: { label: string }) {
   return (
     <span className={styles.fire} role="img" aria-label={label} title={label}>
       <svg viewBox="0 0 24 32" aria-hidden>
+        <path className={styles.flameBack} d="M13 2c3 5 8 8 8 15.5A8.5 8.5 0 0 1 6 23c-1.4-3 .2-6.5 2.2-8.6.3 2.2 1.5 3.3 2.6 3.4C9.6 12 11 6.5 13 2Z" />
         <path className={styles.flameOuter} d="M12 1c1 6 7 9 7 17a7 7 0 0 1-14 0c0-3 1.5-5 3-6.5.1 2.5 1.6 3.5 2.6 3.5C9 10 10 5 12 1Z" />
         <path className={styles.flameMid} d="M12 11c1 3 4.5 4.5 4.5 8.5a4.5 4.5 0 0 1-9 0c0-2 1-3.2 2-4 .3 1.3 1 2 1.8 2C10.6 15 11 13 12 11Z" />
         <path className={styles.flameCore} d="M12 18.5c.8 1.5 2.3 2.2 2.3 3.8a2.3 2.3 0 0 1-4.6 0c0-1.3 1-2.2 2.3-3.8Z" />
-        <circle className={styles.ember} cx="6" cy="9" r="1.2" />
-        <circle className={styles.ember} cx="18.5" cy="6" r="1" />
+        <path className={styles.shine} d="M8.4 17.5c-.6 1.6-.5 3.3.4 4.6" />
+        <circle className={styles.ember} cx="7" cy="10" r="1.2" />
+        <circle className={styles.ember} cx="17.5" cy="8" r="1" />
+        <circle className={styles.ember} cx="12" cy="4" r=".8" />
       </svg>
     </span>
   );
