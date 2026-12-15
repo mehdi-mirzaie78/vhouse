@@ -6,8 +6,7 @@ import Link from "../ui/locale-link";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { compareProjectRank, getProjectLevel } from "../../lib/project-ranking";
-import { LevelCrest } from "../ranking/level-crest";
-import { TierGlyph } from "../ranking/tier-glyph";
+import { LevelModel } from "../ranking/level-model";
 import { categoryLabels, projectKindLabels, projectOwners, projectScreens, stageLabels, type Project } from "../../lib/types";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { useFormats, useLocale, useTranslator } from "../ui/locale-provider";
@@ -240,15 +239,17 @@ function Reel({ project, active, playing, setPlaying, hint, top, onVote }: {
         <p className={styles.tagline} dir="auto">{project.tagline}</p>
         {project.description !== project.tagline && <p className={styles.description} dir="auto">{project.description}</p>}
         <div className={styles.level} data-level={tier.level}>
-          <div className={styles.crest}><LevelCrest category={project.category} level={tier.level} compact /></div>
-          <span className={styles.emblem} aria-hidden><TierGlyph level={tier.level} /></span>
-          <strong>{t("Level")} {formatNumber(tier.level)} · {t(tier.name)}</strong>
-          <span className={styles.toNext}>{tier.next
-            ? t(votesToNext === 1 ? "Needs 1 vote to reach level {level}" : "Needs {count} votes to reach level {level}", { count: formatNumber(votesToNext), level: formatNumber(tier.next.level) })
-            : t("Highest project level")}</span>
-          <span className={styles.meter} style={{ "--progress": tier.progress } as CSSProperties}>
-            <progress aria-label={t("Project level progress")} max={1} value={tier.progress} />
-          </span>
+          <LevelModel className={styles.model} level={tier.level} category={project.category} />
+          <div className={styles.levelText}>
+            <span className={styles.badge}>{t("Level")} {formatNumber(tier.level)}</span>
+            <strong>{t(tier.name)}</strong>
+            <span className={styles.meter} style={{ "--progress": tier.progress } as CSSProperties}>
+              <progress aria-label={t("Project level progress")} max={1} value={tier.progress} />
+            </span>
+            <span className={styles.toNext}>{tier.next
+              ? t(votesToNext === 1 ? "Needs 1 vote to reach level {level}" : "Needs {count} votes to reach level {level}", { count: formatNumber(votesToNext), level: formatNumber(tier.next.level) })
+              : t("Highest project level")}</span>
+          </div>
         </div>
         <dl className={styles.facts}>
           <div><dt>{t("Total votes")}</dt><dd>{formatNumber(project.votes)}</dd></div>

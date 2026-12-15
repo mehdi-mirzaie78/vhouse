@@ -20,7 +20,7 @@ test("Explore opens from the dock and separates image controls from project navi
   });
   expect(login.ok()).toBeTruthy();
   const { first, projects } = await gallery(page);
-  await page.goto("/projects");
+  await page.goto("/en/projects");
   const tabs = page.getByRole("navigation", { name: "Bottom navigation" });
   const explore = tabs.getByRole("link", { name: "Explore" });
   await explore.click();
@@ -28,7 +28,7 @@ test("Explore opens from the dock and separates image controls from project navi
   const reel = page.getByRole("article", { name: first.name });
   await expect(reel).toBeInViewport();
   await expect(reel.getByRole("button", { name: "Play images" })).toBeVisible();
-  await expect(reel.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/projects/" + first.slug);
+  await expect(reel.getByRole("link", { name: "Details" })).toHaveAttribute("href", "/en/projects/" + first.slug);
   await expect(reel.getByRole("link", { name: "Visit website" })).toHaveAttribute("href", first.website);
   await reel.getByRole("button", { name: "Next image" }).click();
   await expect(reel.getByRole("button", { name: "Image 2", exact: true })).toHaveAttribute("aria-current", "true");
@@ -82,7 +82,7 @@ test("desktop Explore filters projects and resets the reel position", async ({ p
   await context.addCookies([{ name: "vhouse-locale", value: "en", url: baseURL! }]);
   await page.setViewportSize({ width: 1280, height: 800 });
   const { first, projects } = await gallery(page);
-  await page.goto("/");
+  await page.goto("/en");
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Explore" }).click();
   await expect(page.getByRole("progressbar", { name: "Project level progress" })).toBeVisible();
   await page.getByRole("button", { name: "Next project" }).click();
