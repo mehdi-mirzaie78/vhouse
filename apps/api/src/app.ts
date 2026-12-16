@@ -1,3 +1,4 @@
+import { ContentCoverController } from "./content-covers";
 import { Controller, Get, Inject, Module, ServiceUnavailableException } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { json, type Application, type NextFunction, type Request, type Response } from "express";
@@ -19,6 +20,7 @@ import { AgentApiKeys } from "./agent-api-keys";
 import { limitWrites } from "./write-limits";
 import { AdminController, AdminService } from "./admin";
 import { RbacService } from "./rbac";
+import { IntegrationsController, IntegrationsService } from "./integrations";
 
 @Controller()
 class HealthController {
@@ -37,9 +39,9 @@ class HealthController {
 
 @Module({
   controllers: [
-    AdminController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
+    AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
   ],
-  providers: [Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService],
+  providers: [Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
 })
 class AppModule {}
 
@@ -95,7 +97,8 @@ export async function createApp(logger: boolean = true) {
   app.use((request: Request, response: Response, next: NextFunction) => {
     const uploads = (request.method === "POST" && /^\/(projects|mcp|admin\/(articles|projects|posts|setups))\/?$/i.test(request.path))
       || (request.method === "PATCH" && /^\/(projects|agent\/drafts|admin\/(articles|projects|posts|setups))\/[^/]+\/?$/i.test(request.path));
-    if (uploads) projectBody(request, response, next);
+    const coverUpload = request.method === "PUT" && /^\/admin\/(?:tools|articles)\/[^/]+\/cover\/?$/i.test(request.path);
+    if (uploads || coverUpload) projectBody(request, response, next);
     else next();
   });
 

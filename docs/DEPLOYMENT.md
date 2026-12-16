@@ -54,6 +54,8 @@ Replace the example hostname in the last command. The migration service applies 
 
 Manual sign-up sends a six-digit verification code through Resend. Add **RESEND_API_KEY** and a verified **RESEND_FROM** sender to the API environment. Generate independent values for **AUTH_CODE_PEPPER** and **OAUTH_STATE_SECRET** using the command openssl rand -hex 32; keep them stable across API restarts.
 
+For admin-managed outbound integrations, set **INTEGRATION_ENCRYPTION_KEY** to a dedicated 32-byte hex value from `openssl rand -hex 32` and keep it stable across API restarts. Telegram bot tokens entered in the admin panel are encrypted in the database with this key. After deployment, open **اتصال‌های بیرونی**, register the Telegram channel, select the content it should receive, and activate it. Activation verifies bot access. If projects are selected, activation also queues existing projects. Approved tools and published blog entries are queued on publication for channels subscribed to those events. Run the PostgreSQL migration before starting the updated API. The API host needs HTTPS access to `api.telegram.org`. The local Docker Compose API supports a reachable HTTP CONNECT proxy for Telegram through `TELEGRAM_HTTPS_PROXY` on Node 24.
+
 To enable Google and GitHub, set **GOOGLE_CLIENT_ID**, **GOOGLE_CLIENT_SECRET**, **GITHUB_CLIENT_ID**, and **GITHUB_CLIENT_SECRET**. Register these exact callback URLs with each provider, replacing the hostname with the public site:
 
 - Google: https://vhouse.example.com/api/auth/oauth/google/callback

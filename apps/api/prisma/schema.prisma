@@ -153,6 +153,42 @@ model Project {
   @@index([makerId])
 }
 
+model IntegrationDestination {
+  id             String   @id @default(cuid())
+  provider       String
+  name           String
+  target         String
+  encryptedSecret String
+  enabled        Boolean  @default(false)
+  events         Json     @default("[\"project.created\"]")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deliveries     IntegrationDelivery[]
+
+  @@index([provider, enabled])
+}
+
+model IntegrationDelivery {
+  id            String   @id @default(cuid())
+  integrationId String
+  event         String
+  entityId      String
+  payload       Json
+  status        String   @default("queued")
+  attempts      Int      @default(0)
+  nextAttemptAt DateTime @default(now())
+  lastError     String?
+  externalId    String?
+  sentAt        DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  integration   IntegrationDestination @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+
+  @@unique([integrationId, event, entityId])
+  @@index([status, nextAttemptAt])
+  @@index([integrationId, createdAt])
+}
+
 model ProjectImage {
   id        String  @id @default(cuid())
   projectId String
@@ -280,6 +316,7 @@ enum ToolCategory {
 }
 
 model Tool {
+  cover ContentCover?
   id             String       @id @default(cuid())
   slug           String       @unique
   name           String
@@ -390,6 +427,7 @@ model GroupMember {
   @@id([groupId, userId])
 }
 model Article {
+  cover ContentCover?
   id String @id @default(cuid())
   slug String @unique
   title String
@@ -536,4 +574,15 @@ model UserRole {
 
   @@id([userId, roleId])
   @@index([roleId])
+}
+
+
+model ContentCover {
+  id        String   @id @default(cuid())
+  mimeType  String
+  data      Bytes
+  toolId    String?  @unique
+  articleId String?  @unique
+  tool      Tool?    @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  article   Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
 }

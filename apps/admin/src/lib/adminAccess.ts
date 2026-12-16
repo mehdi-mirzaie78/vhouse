@@ -40,6 +40,7 @@ const RESOURCE_PERMISSIONS: Record<string, string> = {
   subscriptions: "subscriptions.read",
   agents: "agents.read",
   appearance: "admin.access",
+  integrations: "integrations.manage",
 };
 
 export function isSuperAdmin(identity?: AdminIdentity | null): boolean {
