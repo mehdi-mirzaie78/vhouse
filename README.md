@@ -22,7 +22,7 @@ For production, set `DATABASE_URL` to PostgreSQL and run `npm run db:migrate`. S
 
 Manual sign-up sends a six-digit email code through Resend. Configure `RESEND_API_KEY`, a verified `RESEND_FROM` address, and independent random `AUTH_CODE_PEPPER` and `OAUTH_STATE_SECRET` values. Google and GitHub sign-in are enabled by `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, and `GITHUB_CLIENT_SECRET`. Set each provider callback to `{APP_ORIGIN}/api/auth/oauth/{provider}/callback`, using `google` or `github` as the provider.
 
-For admin-managed Telegram integrations, set `INTEGRATION_ENCRYPTION_KEY` to a dedicated 32-byte hex value from `openssl rand -hex 32`. Keep it stable across API restarts; it encrypts bot tokens stored for delivery destinations.
+For admin-managed Telegram integrations, use a dedicated `INTEGRATION_ENCRYPTION_KEY` from `openssl rand -hex 32` when possible and keep it stable across API restarts. If it is omitted, the API derives a separate key with HKDF from `AUTH_CODE_PEPPER` or the required `OAUTH_COOKIE_KEYS`; keep whichever source is used stable too. The ciphertext records which key source encrypted it, so adding a dedicated key later does not break existing integrations.
 
 ## Collaboration profiles and early ideas
 
