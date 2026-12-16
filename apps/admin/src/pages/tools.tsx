@@ -3,6 +3,7 @@ import { useTable } from "@refinedev/antd";
 import { useApiUrl, useCustomMutation, useGetIdentity } from "@refinedev/core";
 import { App, Button, Card, Input, Select, Space, Table, Tag } from "antd";
 import { CheckOutlined, CloseOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { ContentCoverButton } from "../components/ContentCoverButton";
 import { AdminPageHeader } from "../components/AdminPageHeader";
 import { extractErrorMessage, formatJalali, S } from "../i18n/fa";
 import { hasPermission, type AdminIdentity } from "../lib/adminAccess";
@@ -11,6 +12,7 @@ type ToolStatus = "pending" | "approved" | "rejected";
 
 interface ToolRow {
   id: string;
+  cover?: { id: string } | null;
   slug: string;
   name: string;
   tagline: string;
@@ -174,7 +176,8 @@ export const ToolsPage = () => {
               title: S.common.actions,
               width: 150,
               render: (_, row: ToolRow) => canModerate ? (
-                <Space size="small">
+                <Space size="small" wrap>
+                  <ContentCoverButton kind="tools" id={row.id} hasCover={Boolean(row.cover)} onChange={() => void tableQuery.refetch()} />
                   {row.status !== "approved" && (
                     <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => void moderate(row, "approved")}>
                       تأیید

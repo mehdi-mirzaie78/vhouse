@@ -11,6 +11,7 @@ import { Database, isConflict, makerSelect } from "./database";
 import { cookieOptions, newToken, readToken, tokenHash, visitorCookie, visitorDuration } from "./identity";
 import { shiftDay, tehranDay } from "./time";
 import { eventInput, projectInput, projectRepository, read, voteInput } from "./validation";
+import { queueContent } from "./integrations";
 
 export function projectOwnedBy(userId: string): Prisma.ProjectWhereInput {
   return { OR: [{ makerId: userId }, { coOwners: { some: { id: userId } } }] };
@@ -130,15 +131,24 @@ export class ProjectsController {
     });
     const fields = projectFields(input);
     const coOwners = await this.resolveCoOwners(coOwnerHandles, user.handle);
-    const project = await this.database.project.create({
-      data: {
-        ...fields,
-        slug: newSlug(fields.name),
-        maker: { connect: { id: user.id } },
-        coOwners: { connect: coOwners },
-        images: { create },
-      },
-      include: projectInclude(user.id),
+    const project = await this.database.$transaction(async (tx) => {
+      const saved = await tx.project.create({
+        data: {
+          ...fields,
+          slug: newSlug(fields.name),
+          maker: { connect: { id: user.id } },
+          coOwners: { connect: coOwners },
+          images: { create },
+        },
+        include: projectInclude(user.id),
+      });
+      await queueContent(tx, "project.created", saved.id, {
+        slug: saved.slug,
+        name: saved.name,
+        tagline: saved.tagline,
+        description: saved.description,
+      });
+      return saved;
     });
     return formatProject(project);
   }

@@ -38,5 +38,14 @@ export const getPostPage = cache((id: string) =>
 export const getSetupPage = cache((id: string) =>
   getPageData<Setup>(`/setups/${encodeURIComponent(id)}`));
 
+export type BlogArticle = {
+  slug: string; title: string; summary: string; body?: string; kind: string;
+  locked?: boolean; premium?: boolean; createdAt?: string; updatedAt?: string;
+  author?: { name: string; handle: string };
+};
+
+export const getBlogArticle = cache((slug: string) =>
+  getPageData<BlogArticle>(`/hub/articles/${encodeURIComponent(slug)}`));
+
 export const getToolPage = cache((slug: string) =>
   getPageData<Tool>(`/tools/${encodeURIComponent(slug)}`));

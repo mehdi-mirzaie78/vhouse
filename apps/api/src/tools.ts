@@ -1,3 +1,4 @@
+import { queuePublishedTool } from "./integrations";
 import { Body, ConflictException, Controller, Get, Inject, NotFoundException, Param, Post, Put, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { z } from "zod";
@@ -111,9 +112,13 @@ export async function createTool(database: Database, submitterId: string, body: 
 
   const slug = await uniqueSlug(database, slugBase(data.name));
   try {
-    return await database.tool.create({
-      data: { ...data, slug, catalogId: data.catalogId || null, status, submitterId },
-      select: { id: true, slug: true, status: true },
+    return await database.$transaction(async (tx) => {
+      const tool = await tx.tool.create({
+        data: { ...data, slug, catalogId: data.catalogId || null, status, submitterId },
+        select: { id: true, slug: true, status: true, name: true, tagline: true },
+      });
+      await queuePublishedTool(tx, tool);
+      return { id: tool.id, slug: tool.slug, status: tool.status };
     });
   } catch (error) {
     if (isConflict(error)) throw new ConflictException(duplicateMessage);
