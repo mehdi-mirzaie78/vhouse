@@ -504,6 +504,14 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
     label: "مدیریت ایجنت‌ها و کلیدهای MCP",
     description: "لغو کلیدهای API ایجنت‌ها و مدیریت دسترسی‌های عامل",
   },
+  {
+    key: "integrations.manage",
+    resource: "integrations",
+    action: "manage",
+    domain: "platform",
+    label: "مدیریت اتصال‌های بیرونی",
+    description: "ثبت مقصدها، نگهداری امن کلیدها و کنترل ارسال خودکار محتوا به سرویس‌های بیرونی",
+  },
 ];
 
 export const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((item) => item.key);
@@ -714,6 +722,13 @@ export class RbacService implements OnModuleInit {
     if (!this.bootPromise) {
       this.bootPromise = (async () => {
         for (const seed of SYSTEM_ROLES) {
+          const existing = await this.db.role.findUnique({
+            where: { key: seed.key },
+            select: { permissions: true },
+          });
+          const existingPermissions = Array.isArray(existing?.permissions)
+            ? existing.permissions.filter((permission): permission is string => typeof permission === "string")
+            : [];
           await this.db.role.upsert({
             where: { key: seed.key },
             create: {
@@ -726,6 +741,9 @@ export class RbacService implements OnModuleInit {
             },
             update: {
               isSystem: true,
+              ...(seed.key === "admin"
+                ? { permissions: [...new Set([...existingPermissions, "integrations.manage"])] as Prisma.InputJsonValue }
+                : {}),
               ...(seed.key === "super_admin"
                 ? { permissions: seed.permissions as Prisma.InputJsonValue }
                 : {}),
