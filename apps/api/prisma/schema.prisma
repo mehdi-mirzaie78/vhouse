@@ -77,6 +77,8 @@ model User {
   memberships GroupMember[]
   ownedGroups CommunityGroup[]
   articles Article[]
+  blogSubmissions BlogSubmission[] @relation("BlogSubmissionAuthor")
+  reviewedBlogSubmissions BlogSubmission[] @relation("BlogSubmissionReviewer")
   subscription Subscription?
   reports Report[]
   authIdentities AuthIdentity[]
@@ -401,11 +403,43 @@ model Article {
   published Boolean @default(false)
   audioUrl String @default("")
   projectSlug String @default("")
+  contentVersion Int @default(0)
+  publishedAt DateTime?
   authorId String
   author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  submissions BlogSubmission[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([kind, published, createdAt])
+  @@index([kind, published, publishedAt, id])
+}
+
+model BlogSubmission {
+  id String @id @default(cuid())
+  authorId String
+  author User @relation("BlogSubmissionAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  articleId String?
+  article Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  baseVersion Int @default(0)
+  revision Int @default(1)
+  status String @default("draft")
+  title String @default("")
+  summary String @default("")
+  body String @default("")
+  proposedSlug String @default("")
+  projectSlug String @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  submittedAt DateTime?
+  reviewerId String?
+  reviewer User? @relation("BlogSubmissionReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  decidedAt DateTime?
+  decisionReason String?
+
+  @@index([authorId, updatedAt, id])
+  @@index([status, submittedAt, id])
+  @@index([articleId, status])
+  @@index([reviewerId])
 }
 model NewsletterSubscriber {
   email String @id
