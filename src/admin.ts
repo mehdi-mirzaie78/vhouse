@@ -23,6 +23,7 @@ import { formatProject, projectInclude } from "./projects";
 import { PERMISSION_CATALOG, RbacService, normalizePermissions } from "./rbac";
 import { setupInput } from "./setups";
 import { createTool, findDuplicateTool, toolCategory, toolPatchInput, toolStatus } from "./tools";
+import { queuePublishedArticle, queuePublishedTool } from "./integrations";
 import { tehranDay } from "./time";
 import { availability, category, postKind, read, registration, stage } from "./validation";
 import type { Prisma } from "./generated/prisma/client";
@@ -653,7 +654,7 @@ export class AdminService {
       this.db.article.count({ where }),
       this.db.article.findMany({
         where,
-        include: { author: { select: makerSelect } },
+        include: { author: { select: makerSelect }, cover: { select: { id: true } } },
         orderBy: { [orderField]: sortOrder },
         skip: (page - 1) * limit,
         take: limit,
@@ -681,11 +682,16 @@ export class AdminService {
       });
       if (!linked) throw new BadRequestException("پروژه متصل‌شده پیدا نشد.");
     }
-    return this.db.article.upsert({
-      where: { slug: data.slug },
-      create: { ...data, authorId },
-      update: data,
-      include: { author: { select: makerSelect } },
+    return this.db.$transaction(async (tx) => {
+      const previous = await tx.article.findUnique({ where: { slug: data.slug }, select: { published: true } });
+      const article = await tx.article.upsert({
+        where: { slug: data.slug },
+        create: { ...data, authorId },
+        update: data,
+        include: { author: { select: makerSelect } },
+      });
+      if (!previous?.published) await queuePublishedArticle(tx, article);
+      return article;
     });
   }
 
@@ -706,10 +712,15 @@ export class AdminService {
     }
 
     try {
-      return await this.db.article.update({
-        where: { id: existing.id },
-        data,
-        include: { author: { select: makerSelect } },
+      return await this.db.$transaction(async (tx) => {
+        const previous = await tx.article.findUniqueOrThrow({ where: { id: existing.id }, select: { published: true } });
+        const article = await tx.article.update({
+          where: { id: existing.id },
+          data,
+          include: { author: { select: makerSelect } },
+        });
+        if (!previous.published) await queuePublishedArticle(tx, article);
+        return article;
       });
     } catch (error) {
       if (isConflict(error)) throw new ConflictException("مقاله‌ای با این نشانی (slug) وجود دارد.");
@@ -975,7 +986,7 @@ export class AdminService {
       this.db.tool.count({ where }),
       this.db.tool.findMany({
         where,
-        include: { submitter: { select: makerSelect } },
+        include: { submitter: { select: makerSelect }, cover: { select: { id: true } } },
         orderBy: { [orderField]: sortOrder },
         skip: (page - 1) * limit,
         take: limit,
@@ -1017,13 +1028,17 @@ export class AdminService {
   }
 
   async moderateTool(id: string, rawInput: unknown) {
-    const existing = await this.db.tool.findUnique({ where: { id }, select: { id: true } });
-    if (!existing) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
     const data = read(adminToolPatchSchema, rawInput);
-    return this.db.tool.update({
-      where: { id },
-      data,
-      include: { submitter: { select: makerSelect } },
+    return this.db.$transaction(async (tx) => {
+      const existing = await tx.tool.findUnique({ where: { id }, select: { status: true } });
+      if (!existing) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
+      const tool = await tx.tool.update({
+        where: { id },
+        data,
+        include: { submitter: { select: makerSelect } },
+      });
+      if (existing.status !== "approved") await queuePublishedTool(tx, tool);
+      return tool;
     });
   }
 
