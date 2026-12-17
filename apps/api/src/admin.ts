@@ -669,10 +669,12 @@ export class AdminService {
       },
     });
     if (!draft) throw new NotFoundException();
-    if (draft.status === "pending" && draft.article && (draft.article.kind !== "blog" || draft.article.authorId !== draft.author.id)) {
+    const { article } = draft;
+    const sameBlog = article?.kind === "blog" && article.authorId === draft.author.id;
+    if (draft.status === "pending" && article && !sameBlog) {
       throw new ConflictException("The original blog changed.");
     }
-    return draft;
+    return { ...draft, article: sameBlog && article.published ? article : null };
   }
 
   reviewBlogSubmission(id: string, input: unknown, access: UserAccess) {
