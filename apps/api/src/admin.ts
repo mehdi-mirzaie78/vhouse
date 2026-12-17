@@ -624,17 +624,24 @@ export class AdminService {
 
   async listBlogSubmissions(query: Record<string, string | undefined>) {
     const { page, limit } = paginate(query);
-    const where = { status: "pending" };
+    const status = query.status
+      ? read(z.enum(["pending", "approved", "rejected"]), query.status)
+      : "pending";
+    const where = { status };
+    const orderBy = status === "pending"
+      ? [{ submittedAt: "asc" as const }, { id: "asc" as const }]
+      : [{ decidedAt: "desc" as const }, { id: "desc" as const }];
     // A withdrawal between reads must not change the total for this page.
     const [rows, total] = await this.db.$transaction([
       this.db.blogSubmission.findMany({
         where,
-        orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+        orderBy,
         skip: (page - 1) * limit,
         take: limit,
         select: {
-          id: true, revision: true, status: true, submittedAt: true, title: true, summary: true,
+          id: true, revision: true, status: true, submittedAt: true, decidedAt: true, title: true, summary: true,
           author: { select: { id: true, name: true, handle: true } },
+          reviewer: { select: { id: true, name: true, handle: true } },
           article: { select: { slug: true, kind: true, published: true, authorId: true } },
         },
       }),
@@ -649,11 +656,12 @@ export class AdminService {
 
   async getBlogSubmission(id: string) {
     const draft = await this.db.blogSubmission.findUnique({
-      where: { id, status: "pending" },
+      where: { id, status: { in: ["pending", "approved", "rejected"] } },
       select: {
-        id: true, revision: true, status: true, submittedAt: true, baseVersion: true,
+        id: true, revision: true, status: true, submittedAt: true, decidedAt: true, decisionReason: true, baseVersion: true,
         title: true, summary: true, body: true, projectSlug: true, proposedSlug: true,
         author: { select: { id: true, name: true, handle: true } },
+        reviewer: { select: { id: true, name: true, handle: true } },
         article: { select: {
           id: true, authorId: true, kind: true, contentVersion: true, published: true,
           slug: true, title: true, summary: true, body: true, projectSlug: true,
@@ -661,7 +669,7 @@ export class AdminService {
       },
     });
     if (!draft) throw new NotFoundException();
-    if (draft.article && (draft.article.kind !== "blog" || draft.article.authorId !== draft.author.id)) {
+    if (draft.status === "pending" && draft.article && (draft.article.kind !== "blog" || draft.article.authorId !== draft.author.id)) {
       throw new ConflictException("The original blog changed.");
     }
     return draft;

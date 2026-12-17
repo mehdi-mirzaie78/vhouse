@@ -229,4 +229,49 @@ test('Blog review decisions', { timeout: 120000 }, async t => {
     assert.deepEqual(await results[0].json(), await results[1].json());
     assert.equal(await db.article.count(), before + (replies[0].ok ? 2 : 1));
   });
+
+  await t.test('queue supports approved and rejected status filters and detail inspection without exposing drafts', async () => {
+    const privateDraft = await db.blogSubmission.create({ data: {
+      ...content, authorId: author.id, status: 'draft', revision: 1,
+    } });
+    const approvedDraft = await pending({ title: 'Approved item' });
+    const rejectedDraft = await pending({ title: 'Rejected item' });
+    assert.equal((await review(approvedDraft.id, approve, admin)).status, 200);
+    assert.equal((await review(rejectedDraft.id, reject, second)).status, 200);
+
+    // Private drafts are never listable or inspectable by reviewers.
+    assert.equal((await request(admin.cookie, '/admin/blog-submissions?status=draft')).status, 400);
+    assert.equal((await request(admin.cookie, '/admin/blog-submissions?status=invalid')).status, 400);
+    assert.equal((await request(admin.cookie, path(privateDraft.id))).status, 404);
+
+    // Approved and rejected lists are paginated, omit body and private decisionReason, and include reviewer metadata.
+    const approvedList = await request(admin.cookie, '/admin/blog-submissions?status=approved&limit=10');
+    assert.equal(approvedList.status, 200);
+    const approvedJson = await approvedList.json();
+    const approvedRow = approvedJson.data.find((row: { id: string }) => row.id === approvedDraft.id);
+    assert.ok(approvedRow);
+    assert.equal(approvedRow.status, 'approved');
+    assert.equal(approvedRow.reviewer?.handle, 'reviewer');
+    assert.ok(approvedRow.decidedAt);
+    assert.ok(!('body' in approvedRow) && !('decisionReason' in approvedRow));
+
+    const rejectedList = await request(admin.cookie, '/admin/blog-submissions?status=rejected&limit=10');
+    assert.equal(rejectedList.status, 200);
+    const rejectedJson = await rejectedList.json();
+    const rejectedRow = rejectedJson.data.find((row: { id: string }) => row.id === rejectedDraft.id);
+    assert.ok(rejectedRow);
+    assert.equal(rejectedRow.status, 'rejected');
+    assert.equal(rejectedRow.reviewer?.handle, 'second');
+    assert.ok(rejectedRow.decidedAt);
+    assert.ok(!('body' in rejectedRow) && !('decisionReason' in rejectedRow));
+
+    // Detail endpoint allows inspecting decided snapshots with reviewer and private rejection reason.
+    const rejectedDetail = await request(admin.cookie, path(rejectedDraft.id));
+    assert.equal(rejectedDetail.status, 200);
+    const detailJson = await rejectedDetail.json();
+    assert.equal(detailJson.status, 'rejected');
+    assert.equal(detailJson.decisionReason, reject.reason);
+    assert.equal(detailJson.reviewer?.handle, 'second');
+    assert.equal(detailJson.body, content.body);
+  });
 });
