@@ -13,19 +13,71 @@ const post = {
   ].join("\n\n"),
 };
 
-// Next fetches the article on the server. Publish through a separate session so the browser stays anonymous.
-async function publish(request: APIRequestContext, changes: Partial<typeof post> & { premium?: boolean } = {}) {
-  const login = await request.post("/api/auth/login", {
+let staffContext: APIRequestContext | undefined;
+let mcpToken: string | undefined;
+let mcpKeyId: string | undefined;
+let checkedDirectBlock = false;
+
+test.beforeAll(async ({ playwright, baseURL }) => {
+  staffContext = await playwright.request.newContext({ baseURL });
+  const login = await staffContext.post("/api/auth/login", {
     data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" },
   });
   await expect(login).toBeOK();
-  const saved = await request.post("/api/admin/articles", { data: { ...post, ...changes } });
-  await expect(saved).toBeOK();
+  const key = await staffContext.post("/api/agent/api-keys", { data: { name: "e2e-blog-suite" } });
+  await expect(key).toBeOK();
+  const created = await key.json();
+  mcpToken = created.token;
+  mcpKeyId = created.id;
+});
+
+test.afterAll(async () => {
+  if (staffContext && mcpKeyId) {
+    await staffContext.delete(`/api/agent/api-keys/${encodeURIComponent(mcpKeyId)}`);
+  }
+  await staffContext?.dispose();
+  staffContext = undefined;
+  mcpToken = undefined;
+  mcpKeyId = undefined;
+});
+
+// Next fetches the article on the server. Publish through a separate session so the browser stays anonymous.
+async function publish(changes: Partial<typeof post> & { premium?: boolean } = {}) {
+  const api = staffContext!;
+  const payload = { ...post, ...changes };
+  if (payload.kind !== "blog" || !payload.published) {
+    const saved = await api.post("/api/admin/articles", { data: payload });
+    await expect(saved).toBeOK();
+    return;
+  }
+  if (!checkedDirectBlock) {
+    const blocked = await api.post("/api/admin/articles", { data: payload });
+    expect(blocked.status()).toBe(403);
+    checkedDirectBlock = true;
+  }
+  const mcp = await api.post("/api/mcp", {
+    headers: {
+      Authorization: `Bearer ${mcpToken}`,
+      Accept: "application/json, text/event-stream",
+    },
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "admin_save_article", arguments: payload },
+    },
+  });
+  await expect(mcp).toBeOK();
+  const raw = await mcp.text();
+  const line = raw.split(/\r?\n/).find(entry => entry.startsWith("data:"))?.slice(5).trim() ?? raw;
+  const rpc = JSON.parse(line);
+  expect(rpc.error).toBeUndefined();
+  expect(rpc.result?.isError).not.toBe(true);
 }
 
-test("blog direction, line breaks and localized navigation at phone width", async ({ page, request }) => {
+test("blog direction, line breaks and localized navigation at phone width", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await publish(request);
+  await publish();
   for (const prefix of ["", "/en"]) {
     const response = await page.goto(`${prefix}/blog/release-notes`);
     expect((await response!.text()).includes('<h2 dir="rtl">گزارش</h2>')).toBe(true);
@@ -51,7 +103,7 @@ test("blog direction, line breaks and localized navigation at phone width", asyn
   }
 });
 
-test("blog code keeps its text, switches colors and copies only the selected block", async ({ page, request }) => {
+test("blog code keeps its text, switches colors and copies only the selected block", async ({ page }) => {
   const source = 'const text = "<b>می‌نویسم</b>";\n\n  // مثال  ';
   const body = ["```js\n" + source + "\n```", "```unknown\nsecond\n```", "Inline `example`."].join("\n\n");
   await page.addInitScript(() => {
@@ -59,7 +111,7 @@ test("blog code keeps its text, switches colors and copies only the selected blo
       value: { writeText: async (text: string) => { document.body.dataset.copied = text; } },
     });
   });
-  await publish(request, { slug: "code-sample", body });
+  await publish({ slug: "code-sample", body });
   await page.goto("/en/blog/code-sample");
   const article = page.locator("main article");
   const blocks = article.locator("figure");
@@ -82,13 +134,13 @@ test("blog code keeps its text, switches colors and copies only the selected blo
   await expect(page.locator("body")).toHaveAttribute("data-copied", "second");
 });
 
-test("denied clipboard access leaves the code available to copy manually", async ({ page, request }) => {
+test("denied clipboard access leaves the code available to copy manually", async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async () => { throw new Error("Denied"); } },
     });
   });
-  await publish(request, { slug: "manual-copy" });
+  await publish({ slug: "manual-copy" });
   await page.goto("/en/blog/manual-copy");
   const block = page.locator("main article figure");
   await block.getByRole("button", { name: "Copy code" }).click();
@@ -97,7 +149,7 @@ test("denied clipboard access leaves the code available to copy manually", async
 });
 
 test("shared article routes keep non-blog content literal and locked bodies hidden", async ({ page, request }) => {
-  await publish(request, { slug: "plain-story", kind: "story" });
+  await publish({ slug: "plain-story", kind: "story" });
   for (const section of ["stories", "blog"]) {
     await page.goto(`/${section}/plain-story`);
     await expect(page.locator("main article")).toContainText("## گزارش");
@@ -106,9 +158,30 @@ test("shared article routes keep non-blog content literal and locked bodies hidd
     await expect(page.locator('main script[type="application/ld+json"]')).toHaveCount(0);
   }
 
-  await publish(request, { slug: "locked", premium: true });
-  const response = await page.goto("/en/blog/locked");
-  expect(await response!.text()).not.toMatch(/English text with|notes\.mp3/);
-  await expect(page.locator('main a[href="/en/plus"]')).toBeVisible();
-  await expect(page.locator("main article, main audio")).toHaveCount(0);
+  await publish({ slug: "locked", premium: true });
+  for (const route of ["/en/blog/locked", "/en/stories/locked"]) {
+    const response = await page.goto(route);
+    expect(await response!.text()).not.toMatch(/English text with|notes\.mp3/);
+    await expect(page.locator('main a[href="/en/plus"]')).toBeVisible();
+    await expect(page.locator("main article, main audio")).toHaveCount(0);
+  }
+
+  await publish({ slug: "alias-blog" });
+  await page.goto("/en/stories/alias-blog");
+  await expect(page.locator("main article h2")).toHaveText("گزارش");
+  await expect(page.locator("main article a")).toHaveAttribute("href", "https://example.org/notes");
+
+  await publish({ slug: "private-draft-blog", published: false });
+  const hiddenBlog = await page.goto("/en/blog/private-draft-blog");
+  expect(await hiddenBlog!.text()).not.toMatch(/English text with|notes\.mp3/);
+  await expect(page.getByRole("heading", { name: "Page not found." })).toBeVisible();
+  await page.goto("/en/stories/private-draft-blog");
+  await expect(page.getByText("Article not found.")).toBeVisible();
+
+  const sitemap = await request.get("/sitemap.xml");
+  await expect(sitemap).toBeOK();
+  const sitemapXml = await sitemap.text();
+  expect(sitemapXml).toContain("/blog/alias-blog");
+  expect(sitemapXml).toContain("/stories/plain-story");
+  expect(sitemapXml).not.toContain("private-draft-blog");
 });

@@ -20,7 +20,7 @@ import {
 import type { Request } from "express";
 import { z } from "zod";
 import { Database, isConflict, makerSelect } from "./database";
-import { blogVersion, saveArticleBySlug } from "./article-writes";
+import { articlePathFor, assertBlogWriteAllowed, blogVersion, saveArticleBySlug } from "./article-writes";
 import { reviewBlogSubmission } from "./blog-review";
 import { articleInput, articlePatchInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
@@ -730,30 +730,32 @@ export class AdminService {
     return saveArticleBySlug(this.db, authorId, data, { canUpdate, selfPublish });
   }
 
-  async updateArticle(idOrSlug: string, rawInput: unknown) {
-    const existing = await this.db.article.findFirst({
-      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
-      select: { id: true, kind: true, body: true },
-    });
-    if (!existing) throw new NotFoundException("مقاله مورد نظر پیدا نشد.");
-
-    const data = read(articlePatchInput(existing), rawInput);
-    if (data.projectSlug) {
-      const linked = await this.db.project.findUnique({
-        where: { slug: data.projectSlug },
-        select: { id: true },
-      });
-      if (!linked) throw new BadRequestException("پروژه متصل‌شده پیدا نشد.");
-    }
-
+  async updateArticle(idOrSlug: string, rawInput: unknown, actorId: string) {
     try {
       return await this.db.$transaction(async (tx) => {
-        const previous = await tx.article.findUniqueOrThrow({ where: { id: existing.id } });
+        const previous = await tx.article.findFirst({
+          where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+        });
+        if (!previous) throw new NotFoundException("مقاله مورد نظر پیدا نشد.");
+
+        const data = read(articlePatchInput(previous), rawInput);
+        assertBlogWriteAllowed(previous, data, actorId, false);
+        if (data.projectSlug) {
+          const linked = await tx.project.findUnique({
+            where: { slug: data.projectSlug },
+            select: { id: true },
+          });
+          if (!linked) throw new BadRequestException("پروژه متصل‌شده پیدا نشد.");
+        }
         const article = await tx.article.update({
-          // Recheck the inputs used to validate a partial body or kind change.
+          // Recheck the exact row snapshot used for validation and approval checks.
           where: {
-            ...(data.body !== undefined || data.kind !== undefined ? existing : { id: existing.id }),
+            id: previous.id,
+            authorId: previous.authorId,
+            kind: previous.kind,
+            published: previous.published,
             contentVersion: previous.contentVersion,
+            ...(data.body !== undefined || data.kind !== undefined ? { body: previous.body } : {}),
           },
           data: { ...data, ...blogVersion(previous, data) },
           include: { author: { select: makerSelect } },
@@ -1373,6 +1375,7 @@ export class AdminService {
       }),
       this.db.article.findMany({
         where: { published: true },
+        select: { title: true, slug: true, kind: true },
         orderBy: { createdAt: "desc" },
         take: 5,
       }),
@@ -1381,7 +1384,7 @@ export class AdminService {
     const body =
       [
         ...posts.map((p) => `${p.title}\n${origin}/community/posts/${p.id}`),
-        ...articles.map((a) => `${a.title}\n${origin}/stories/${a.slug}`),
+        ...articles.map((a) => `${a.title}\n${origin}${articlePathFor(a)}`),
       ].join("\n\n") || "No published content this week.";
     return this.db.newsletterIssue.create({
       data: { subject: `vhouse weekly · ${tehranDay(new Date())}`, body },
@@ -1810,8 +1813,8 @@ export class AdminController {
 
   @Patch("articles/:id")
   async updateArticle(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
-    await this.rbac.requireAdmin(req, "articles.update");
-    return this.admin.updateArticle(id, body);
+    const { user } = await this.rbac.requireAdmin(req, "articles.update");
+    return this.admin.updateArticle(id, body, user.id);
   }
 
   @Delete("articles/:id")

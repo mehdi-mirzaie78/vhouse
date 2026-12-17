@@ -6,6 +6,50 @@ import { Prisma, type Article } from './generated/prisma/client';
 import type { articleInput } from './hub';
 import { queuePublishedArticle } from './integrations';
 
+const blogContentFields = ['slug', 'title', 'summary', 'body', 'projectSlug', 'kind'] as const;
+
+export function articlePathFor(article: Pick<Article, 'kind' | 'slug'>) {
+  return `/${article.kind === 'blog' ? 'blog' : 'stories'}/${encodeURIComponent(article.slug)}`;
+}
+
+// Generic saves, PATCHes, kind switches and inherited publish flags cannot bypass blog approval.
+export function assertBlogWriteAllowed(
+  previous: Article | null,
+  changes: Partial<z.infer<typeof articleInput>>,
+  actorId: string,
+  selfPublish = false,
+) {
+  const nextKind = changes.kind ?? previous?.kind;
+  const nextPublished = changes.published ?? previous?.published ?? false;
+  if (previous?.kind !== 'blog' && nextKind !== 'blog') return;
+
+  if (nextKind === 'blog' && nextPublished) {
+    if (selfPublish) {
+      if (previous && (previous.authorId !== actorId || previous.kind !== 'blog')) {
+        throw new ForbiddenException('Only your own blog can be self-published.');
+      }
+      return;
+    }
+    if (!previous || previous.kind !== 'blog' || !previous.published || changes.published === true) {
+      throw new ForbiddenException('Blogs must be approved before publication.');
+    }
+    if (blogContentFields.some(key => changes[key] !== undefined && changes[key] !== previous[key])) {
+      throw new ForbiddenException('Changes to a published blog must go through review.');
+    }
+    return;
+  }
+
+  if (previous) {
+    const contentChanged = blogContentFields.some(key => changes[key] !== undefined && changes[key] !== previous[key]);
+    if (contentChanged && previous.authorId !== actorId) {
+      throw new ForbiddenException('You cannot modify another author’s blog content directly.');
+    }
+    if (previous.kind === 'blog' && previous.published && nextKind !== 'blog' && nextPublished) {
+      throw new ForbiddenException('Unpublish a blog before changing its content type.');
+    }
+  }
+}
+
 // Staff-only display flags do not invalidate a review of the author's writing.
 export function blogVersion(previous: Article, changes: Partial<Article>) {
   if (previous.kind !== 'blog' && changes.kind !== 'blog') return {};
@@ -42,19 +86,23 @@ export async function saveArticleBySlug(
 ) {
   try {
     return await db.$transaction(async tx => {
+      const previous = canUpdate ? await tx.article.findUnique({ where: { slug: data.slug } }) : null;
+      if (previous && (previous.kind === 'blog' || data.kind === 'blog') && previous.authorId !== authorId) {
+        throw new ForbiddenException('You cannot overwrite another author’s blog by slug.');
+      }
+      assertBlogWriteAllowed(previous, data, authorId, selfPublish);
       if (data.projectSlug && !await tx.project.findUnique({ where: { slug: data.projectSlug }, select: { id: true } })) {
         throw new BadRequestException('Linked product not found.');
-      }
-      const previous = canUpdate ? await tx.article.findUnique({ where: { slug: data.slug } }) : null;
-      if (selfPublish && previous && (previous.authorId !== authorId || previous.kind !== 'blog')) {
-        throw new ForbiddenException();
       }
       const include = { author: { select: makerSelect } };
       const publication = data.kind === 'blog' && data.published ? { publishedAt: new Date(), contentVersion: 1 } : {};
       // A concurrent insert must never turn a create into an overwrite.
       const article = previous
         ? await tx.article.update({
-            where: { id: previous.id, contentVersion: previous.contentVersion },
+            where: {
+              id: previous.id, authorId: previous.authorId, kind: previous.kind,
+              published: previous.published, contentVersion: previous.contentVersion,
+            },
             data: { ...data, ...await versionForSave(tx, previous, data, selfPublish) }, include,
           })
         : await tx.article.create({ data: { ...data, ...publication, authorId }, include });

@@ -116,7 +116,7 @@ test('Multi-role RBAC, full Admin REST API, and role-scoped site-wide Admin MCP'
   );
 
   // 4. Admin REST API CRUD across blog/articles, community, newsletter, subscriptions
-  const articleRes = await request(
+  const blockedBlogRes = await request(
     '/admin/articles',
     'POST',
     {
@@ -130,12 +130,46 @@ test('Multi-role RBAC, full Admin REST API, and role-scoped site-wide Admin MCP'
     },
     multiCookie,
   );
+  assert.equal(blockedBlogRes.status, 403);
+  assert.equal((await request('/hub/articles/admin-rest-blog')).status, 404);
+
+  const blogDraftRes = await request(
+    '/admin/articles',
+    'POST',
+    {
+      slug: 'admin-rest-blog',
+      title: 'پست بلاگ از پنل ادمین',
+      summary: 'خلاصه تستی برای بررسی ایجاد پست بلاگ از طریق API ادمین.',
+      body: 'متن کامل مقاله بلاگ برای تست پنل ادمین وی‌هاوس.',
+      kind: 'blog',
+      published: false,
+      featured: true,
+    },
+    multiCookie,
+  );
+  assert.equal(blogDraftRes.status, 201);
+  assert.equal((await request('/hub/articles/admin-rest-blog')).status, 404);
+
+  const articleRes = await request(
+    '/admin/articles',
+    'POST',
+    {
+      slug: 'admin-rest-story',
+      title: 'داستان از پنل ادمین',
+      summary: 'خلاصه تستی برای بررسی ایجاد داستان از طریق API ادمین.',
+      body: 'متن کامل داستان برای تست پنل ادمین وی‌هاوس.',
+      kind: 'story',
+      published: true,
+      featured: true,
+    },
+    multiCookie,
+  );
   assert.equal(articleRes.status, 201);
   const createdArticle = await articleRes.json();
-  assert.equal(createdArticle.slug, 'admin-rest-blog');
+  assert.equal(createdArticle.slug, 'admin-rest-story');
 
-  const publicBlog = await request('/hub/articles/admin-rest-blog');
-  assert.equal(publicBlog.status, 200);
+  const publicStory = await request('/hub/articles/admin-rest-story');
+  assert.equal(publicStory.status, 200);
 
   const adminPostRes = await request(
     '/admin/posts',

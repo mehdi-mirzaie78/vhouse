@@ -192,12 +192,16 @@ test('Blog review decisions', { timeout: 120000 }, async t => {
 
   await t.test('replacing or unpublishing a blog by slug invalidates the old review', async () => {
     for (const route of ['/hub/admin/articles', '/admin/articles']) {
-      const post = { ...content, kind: 'blog', published: true, slug: route.startsWith('/hub') ? 'legacy' : 'direct' };
-      const created = await request(admin.cookie, route, 'POST', post);
-      assert.equal(created.status, 201);
-      const live = await created.json();
+      const slug = route.startsWith('/hub') ? 'legacy' : 'direct';
+      const post = { ...content, kind: 'blog', published: true, slug };
+      assert.equal((await request(admin.cookie, route, 'POST', post)).status, 403);
+      const live = await db.article.create({ data: {
+        ...content, kind: 'blog', slug, authorId: admin.id,
+        published: route.startsWith('/hub'), publishedAt: route.startsWith('/hub') ? new Date() : null,
+        contentVersion: 1,
+      } });
       const draft = await pending({ authorId: admin.id, articleId: live.id, baseVersion: live.contentVersion });
-      const changes = route.startsWith('/hub') ? { published: false } : { body: 'Replaced elsewhere' };
+      const changes = route.startsWith('/hub') ? { published: false } : { published: false, body: 'Replaced elsewhere' };
       assert.equal((await request(admin.cookie, route, 'POST', { ...post, ...changes })).status, 201);
       assert.equal((await review(draft.id)).status, 409);
       assert.deepEqual(await stored(draft.id), draft);

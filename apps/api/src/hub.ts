@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { Auth } from './auth';
 import { validBlogMarkdown } from './blog-markdown';
-import { saveArticleBySlug } from './article-writes';
+import { articlePathFor, saveArticleBySlug } from './article-writes';
 import { Database, makerSelect } from './database';
 import { RbacService } from './rbac';
 import { read } from './validation';
@@ -61,9 +61,9 @@ export class HubController {
       const schedule = await tx.newsletterSchedule.findUnique({ where: { id: 'weekly' } });
       if (!schedule?.enabled || schedule.nextRunAt > new Date()) return;
       const posts = await tx.post.findMany({ where: { hidden: false, createdAt: { gte: new Date(Date.now() - 7 * 86400000) } }, orderBy: { votes: { _count: 'desc' } }, take: 10 });
-      const articles = await tx.article.findMany({ where: { published: true }, orderBy: { createdAt: 'desc' }, take: 5 });
+      const articles = await tx.article.findMany({ where: { published: true }, select: { title: true, slug: true, kind: true }, orderBy: { createdAt: 'desc' }, take: 5 });
       const origin = process.env.PUBLIC_WEB_ORIGIN ?? 'http://localhost:3100';
-      const body = [...posts.map(p => `${p.title}\n${origin}/community/posts/${p.id}`), ...articles.map(a => `${a.title}\n${origin}/stories/${a.slug}`)].join('\n\n') || 'No published content this week.';
+      const body = [...posts.map(p => `${p.title}\n${origin}/community/posts/${p.id}`), ...articles.map(a => `${a.title}\n${origin}${articlePathFor(a)}`)].join('\n\n') || 'No published content this week.';
       const issue = await tx.newsletterIssue.create({ data: { subject: `vhouse weekly · ${tehranDay(new Date())}`, body, sentAt: new Date() } });
       const subscribers = await tx.newsletterSubscriber.findMany({ where: { active: true } });
       if (subscribers.length) await tx.mailDelivery.createMany({ data: subscribers.map(sub => ({ issueId: issue.id, email: sub.email, body: `${body}\n\nUnsubscribe: ${origin}/newsletter?token=${sub.token}` })) });
@@ -191,7 +191,7 @@ export class HubController {
   @Get('articles')
   async articles(@Query('kind') kind: string) { return this.db.article.findMany({ where: { published: true, ...(kind ? { kind } : {}) }, select: { id: true, slug: true, title: true, summary: true, kind: true, featured: true, premium: true, createdAt: true, projectSlug: true, author: { select: makerSelect } }, orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }] }); }
   @Get('articles/:slug')
-  async article(@Param('slug') slug: string, @Req() req: Request) { const user = await this.auth.current(req); const article = await this.db.article.findUnique({ where: { slug }, select: { id: true, slug: true, title: true, summary: true, body: true, kind: true, premium: true, featured: true, published: true, audioUrl: true, projectSlug: true, createdAt: true, updatedAt: true, publishedAt: true, author: { select: makerSelect } } }); const canReadUnpublished = await this.hasAdminPermission(user, 'articles.read'); if (!article || (!article.published && !canReadUnpublished)) throw new NotFoundException(); const subscription = user && await this.db.subscription.findUnique({ where: { userId: user.id } }); const locked = article.premium && !canReadUnpublished && !(subscription && subscription.status === 'trial' && subscription.expiresAt > new Date()); return { ...article, body: locked ? '' : article.body, audioUrl: locked ? '' : article.audioUrl, locked }; }
+  async article(@Param('slug') slug: string, @Req() req: Request) { const user = await this.auth.current(req); const article = await this.db.article.findUnique({ where: { slug }, select: { id: true, slug: true, title: true, summary: true, body: true, kind: true, premium: true, featured: true, published: true, audioUrl: true, projectSlug: true, createdAt: true, updatedAt: true, publishedAt: true, author: { select: makerSelect } } }); const canReadUnpublished = await this.hasAdminPermission(user, 'articles.read'); if (!article || (!article.published && !canReadUnpublished)) throw new NotFoundException(); const subscription = user && await this.db.subscription.findUnique({ where: { userId: user.id } }); const locked = article.premium && !canReadUnpublished && !(subscription && ['trial', 'active'].includes(subscription.status) && subscription.expiresAt > new Date()); return { ...article, body: locked ? '' : article.body, audioUrl: locked ? '' : article.audioUrl, locked }; }
   @Get('admin/articles')
   async adminArticles(@Req() req: Request) { await this.rbac.requireAdmin(req, 'articles.read'); return this.db.article.findMany({ orderBy: { updatedAt: 'desc' } }); }
   @Post('admin/articles')
@@ -221,7 +221,7 @@ export class HubController {
   @Get('admin/newsletter')
   async newsletterAdmin(@Req() req: Request) { await this.rbac.requireAdmin(req, 'newsletter.read'); return { subscribers: await this.db.newsletterSubscriber.count({ where: { active: true } }), issues: await this.db.newsletterIssue.findMany({ orderBy: { createdAt: 'desc' } }), outbox: await this.db.mailDelivery.findMany({ orderBy: { createdAt: 'desc' }, take: 100 }) }; }
   @Post('admin/newsletter')
-  async draftDigest(@Req() req: Request) { await this.rbac.requireAdmin(req, 'newsletter.create'); const [posts, articles] = await Promise.all([this.db.post.findMany({ where: { hidden: false, createdAt: { gte: new Date(Date.now() - 7 * 86400000) } }, orderBy: { votes: { _count: 'desc' } }, take: 10 }), this.db.article.findMany({ where: { published: true }, orderBy: { createdAt: 'desc' }, take: 5 })]); const origin = process.env.PUBLIC_WEB_ORIGIN ?? 'http://localhost:3100'; return this.db.newsletterIssue.create({ data: { subject: `vhouse weekly · ${tehranDay(new Date())}`, body: [...posts.map(p => `${p.title}\n${origin}/community/posts/${p.id}`), ...articles.map(a => `${a.title}\n${origin}/stories/${a.slug}`)].join('\n\n') || 'No published content this week.' } }); }
+  async draftDigest(@Req() req: Request) { await this.rbac.requireAdmin(req, 'newsletter.create'); const [posts, articles] = await Promise.all([this.db.post.findMany({ where: { hidden: false, createdAt: { gte: new Date(Date.now() - 7 * 86400000) } }, orderBy: { votes: { _count: 'desc' } }, take: 10 }), this.db.article.findMany({ where: { published: true }, select: { title: true, slug: true, kind: true }, orderBy: { createdAt: 'desc' }, take: 5 })]); const origin = process.env.PUBLIC_WEB_ORIGIN ?? 'http://localhost:3100'; return this.db.newsletterIssue.create({ data: { subject: `vhouse weekly · ${tehranDay(new Date())}`, body: [...posts.map(p => `${p.title}\n${origin}/community/posts/${p.id}`), ...articles.map(a => `${a.title}\n${origin}${articlePathFor(a)}`)].join('\n\n') || 'No published content this week.' } }); }
   @Patch('admin/newsletter/:id')
   async editDigest(@Param('id') id: string, @Body() input: unknown, @Req() req: Request) { await this.rbac.requireAdmin(req, 'newsletter.update'); const issue = await this.db.newsletterIssue.findUnique({ where: { id } }); if (!issue || issue.sentAt) throw new BadRequestException('Only drafts can be edited.'); return this.db.newsletterIssue.update({ where: { id }, data: read(z.object({ subject: short, body: bodyText }), input) }); }
   @Post('admin/newsletter/:id/send')

@@ -114,7 +114,19 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     assert.equal(await list(), undefined);
     for (const cookie of ['', memberCookie]) assert.equal((await read(cookie)).status, 404);
     assert.equal((await (await read(editor)).json()).body, blog.body);
-    assert.equal((await patch({ published: true })).status, 200);
+    assert.equal((await patch({ published: true })).status, 403);
+    const draftArticle = await stored();
+    assert.ok(draftArticle);
+    const submission = await db.blogSubmission.create({ data: {
+      authorId: draftArticle.authorId, articleId: draftArticle.id, baseVersion: draftArticle.contentVersion,
+      status: 'pending', submittedAt: new Date(), revision: 1,
+      title: draftArticle.title, summary: draftArticle.summary, body: draftArticle.body,
+      proposedSlug: draftArticle.slug, projectSlug: draftArticle.projectSlug,
+    } });
+    assert.equal(
+      (await request(`/admin/blog-submissions/${submission.id}/review`, 'POST', { decision: 'approve', revision: 1 }, editor)).status,
+      200,
+    );
     const article = await stored();
     assert.ok(article);
     assert.deepEqual(await deliveries(article.id), [
@@ -152,15 +164,20 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     assert.equal(role.status, 201);
     const assigned = await request(`/admin/users/${scopedUser.id}/roles`, 'PUT', { roleKeys: ['article_writer'] }, editor);
     assert.equal(assigned.status, 200);
-    const created = await request('/admin/articles', 'POST', { ...blog, slug: 'new-slug', published: true }, scopedCookie);
-    assert.equal(created.status, 201);
-    assert.equal((await deliveries((await created.json()).id)).length, 1);
-    assert.equal((await request('/admin/articles', 'POST', { ...blog, body: 'replacement' }, scopedCookie)).status, 403);
+    assert.equal((await request('/admin/articles', 'POST', { ...blog, slug: 'new-slug', published: true }, scopedCookie)).status, 403);
+    const draftCreated = await request('/admin/articles', 'POST', { ...blog, slug: 'new-slug', published: false }, scopedCookie);
+    assert.equal(draftCreated.status, 201);
+    assert.equal((await deliveries((await draftCreated.json()).id)).length, 0);
+    const storyCreated = await request('/admin/articles', 'POST', { ...blog, kind: 'story', slug: 'new-story', published: true }, scopedCookie);
+    assert.equal(storyCreated.status, 201);
+    assert.equal((await deliveries((await storyCreated.json()).id)).length, 1);
+    assert.equal((await request('/admin/articles', 'POST', { ...blog, body: 'replacement', published: false }, scopedCookie)).status, 403);
     assert.equal((await stored())?.body, blog.body);
   });
 
-  await t.test('legacy hub publication queues one delivery across retries', async () => {
-    const post = { ...blog, slug: 'hub-blog', published: true };
+  await t.test('legacy hub publication queues one delivery across retries for non-blogs and blocks unapproved blogs', async () => {
+    assert.equal((await request('/hub/admin/articles', 'POST', { ...blog, slug: 'hub-blog', published: true }, editor)).status, 403);
+    const post = { ...blog, kind: 'story', slug: 'hub-story', published: true };
     for (let attempt = 0; attempt < 2; attempt++) {
       assert.equal((await request('/hub/admin/articles', 'POST', post, editor)).status, 201);
     }
