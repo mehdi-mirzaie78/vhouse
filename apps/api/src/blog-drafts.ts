@@ -48,6 +48,11 @@ function memberView<T extends Summary>({ article, ...draft }: T, authorId: strin
   return { ...draft, liveSlug: live ? article.slug : null };
 }
 
+export async function validateSubmission(tx: Transaction, draft: z.infer<typeof completeDraft>) {
+  read(completeDraft, draft);
+  await checkProject(tx, draft.projectSlug);
+}
+
 async function checkProject(tx: Transaction, slug: string | undefined) {
   if (slug && !await tx.project.findUnique({ where: { slug }, select: { id: true } })) {
     throw new BadRequestException('Linked product not found.');
@@ -192,8 +197,7 @@ export class BlogDraftsController {
       const draft = await tx.blogSubmission.findFirst({ where: { id, authorId } });
       if (!draft) throw new NotFoundException();
       if (draft.status !== 'draft' || draft.revision !== revision) throw new ConflictException();
-      read(completeDraft, draft);
-      await checkProject(tx, draft.projectSlug);
+      await validateSubmission(tx, draft);
       return updateRevision(tx, { id, authorId, revision, status: 'draft', ...currentArticle(draft, authorId) },
         { status: 'pending', submittedAt: new Date() });
     });

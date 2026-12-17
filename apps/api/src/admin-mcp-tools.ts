@@ -162,7 +162,7 @@ export function registerAdminMcpTools(
       name: "admin_save_article",
       domain: "content",
       permission: "articles.create",
-      description: "Create or update a blog post, story, idea report, guide, or podcast directly.",
+      description: "Create or update an article. For your own blog, published: true explicitly approves and publishes the supplied text and requires articles.moderate.",
       inputSchema: z.object({
         slug: z.string().regex(/^[a-z0-9-]{2,100}$/),
         title: z.string().min(2).max(160),
@@ -181,7 +181,7 @@ export function registerAdminMcpTools(
         if (existing && !rbac.hasPermission(liveAccess, "articles.update")) {
           throw new ForbiddenException("مجوز لازم برای ویرایش مقاله موجود را ندارید.");
         }
-        return admin.saveArticle(user.id, args);
+        return admin.saveArticle(user.id, args, args.kind === "blog" && args.published ? "self-publish" : "save");
       },
     },
     {

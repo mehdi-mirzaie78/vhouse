@@ -6,6 +6,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   Inject,
   Injectable,
   NotFoundException,
@@ -19,9 +20,11 @@ import {
 import type { Request } from "express";
 import { z } from "zod";
 import { Database, isConflict, makerSelect } from "./database";
+import { blogVersion, saveArticleBySlug } from "./article-writes";
+import { reviewBlogSubmission } from "./blog-review";
 import { articleInput, articlePatchInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
-import { PERMISSION_CATALOG, RbacService, normalizePermissions } from "./rbac";
+import { PERMISSION_CATALOG, RbacService, normalizePermissions, type UserAccess } from "./rbac";
 import { setupInput } from "./setups";
 import { createTool, findDuplicateTool, toolCategory, toolPatchInput, toolStatus } from "./tools";
 import { queuePublishedArticle, queuePublishedTool } from "./integrations";
@@ -644,6 +647,31 @@ export class AdminService {
     return listResult(data, total, page, limit);
   }
 
+  async getBlogSubmission(id: string) {
+    const draft = await this.db.blogSubmission.findUnique({
+      where: { id, status: "pending" },
+      select: {
+        id: true, revision: true, status: true, submittedAt: true, baseVersion: true,
+        title: true, summary: true, body: true, projectSlug: true, proposedSlug: true,
+        author: { select: { id: true, name: true, handle: true } },
+        article: { select: {
+          id: true, authorId: true, kind: true, contentVersion: true, published: true,
+          slug: true, title: true, summary: true, body: true, projectSlug: true,
+        } },
+      },
+    });
+    if (!draft) throw new NotFoundException();
+    if (draft.article && (draft.article.kind !== "blog" || draft.article.authorId !== draft.author.id)) {
+      throw new ConflictException("The original blog changed.");
+    }
+    return draft;
+  }
+
+  reviewBlogSubmission(id: string, input: unknown, access: UserAccess) {
+    if (!this.rbac.hasPermission(access, "articles.moderate")) throw new ForbiddenException();
+    return reviewBlogSubmission(this.db, id, access.userId, input);
+  }
+
   async listArticles(query: Record<string, string | undefined>) {
     const { page, limit, search, sortBy, sortOrder } = paginate(query);
     const published = parseBool(query.published);
@@ -693,34 +721,13 @@ export class AdminService {
     return article;
   }
 
-  async saveArticle(authorId: string, rawInput: unknown) {
+  async saveArticle(authorId: string, rawInput: unknown, intent: "save" | "self-publish" = "save") {
     const data = read(articleInput, rawInput);
-    if (data.projectSlug) {
-      const linked = await this.db.project.findUnique({
-        where: { slug: data.projectSlug },
-        select: { id: true },
-      });
-      if (!linked) throw new BadRequestException("پروژه متصل‌شده پیدا نشد.");
-    }
-    const create = { ...data, authorId };
-    const include = { author: { select: makerSelect } };
     const access = await this.rbac.getUserAccess(authorId);
     const canUpdate = this.rbac.hasPermission(access, "articles.update");
-    try {
-      return await this.db.$transaction(async (tx) => {
-        const where = { slug: data.slug };
-        const previous = canUpdate ? await tx.article.findUnique({ where, select: { published: true } }) : null;
-        // Create-only writers must never replace a slug, even in a race.
-        const article = canUpdate
-          ? await tx.article.upsert({ where, create, update: data, include })
-          : await tx.article.create({ data: create, include });
-        if (!previous?.published) await queuePublishedArticle(tx, article);
-        return article;
-      });
-    } catch (error) {
-      if (!canUpdate && isConflict(error)) throw new ForbiddenException("مجوز لازم برای ویرایش مقاله موجود را ندارید.");
-      throw error;
-    }
+    const selfPublish = intent === "self-publish" && data.kind === "blog" && data.published;
+    if (selfPublish && !this.rbac.hasPermission(access, "articles.moderate")) throw new ForbiddenException();
+    return saveArticleBySlug(this.db, authorId, data, { canUpdate, selfPublish });
   }
 
   async updateArticle(idOrSlug: string, rawInput: unknown) {
@@ -741,11 +748,14 @@ export class AdminService {
 
     try {
       return await this.db.$transaction(async (tx) => {
-        const previous = await tx.article.findUniqueOrThrow({ where: { id: existing.id }, select: { published: true } });
+        const previous = await tx.article.findUniqueOrThrow({ where: { id: existing.id } });
         const article = await tx.article.update({
           // Recheck the inputs used to validate a partial body or kind change.
-          where: data.body !== undefined || data.kind !== undefined ? existing : { id: existing.id },
-          data,
+          where: {
+            ...(data.body !== undefined || data.kind !== undefined ? existing : { id: existing.id }),
+            contentVersion: previous.contentVersion,
+          },
+          data: { ...data, ...blogVersion(previous, data) },
           include: { author: { select: makerSelect } },
         });
         if (!previous.published) await queuePublishedArticle(tx, article);
@@ -1765,6 +1775,19 @@ export class AdminController {
   async blogSubmissions(@Query() query: Record<string, string | undefined>, @Req() req: Request) {
     await this.rbac.requireAdmin(req, "articles.moderate");
     return this.admin.listBlogSubmissions(query);
+  }
+
+  @Get("blog-submissions/:id")
+  async blogSubmission(@Param("id") id: string, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "articles.moderate");
+    return this.admin.getBlogSubmission(id);
+  }
+
+  @Post("blog-submissions/:id/review")
+  @HttpCode(200)
+  async reviewBlogSubmission(@Param("id") id: string, @Body() body: unknown, @Req() req: Request) {
+    const { access } = await this.rbac.requireAdmin(req, "articles.moderate");
+    return this.admin.reviewBlogSubmission(id, body, access);
   }
 
   @Get("articles")

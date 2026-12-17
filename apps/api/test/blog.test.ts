@@ -195,5 +195,43 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     assert.equal((await (await request('/hub/articles/' + post.slug)).json()).body, revised.body);
     const article = await db.article.findUniqueOrThrow({ where: { slug: post.slug } });
     assert.equal((await deliveries(article.id)).length, 1);
+    const approvals = await db.blogSubmission.findMany({ where: { articleId: article.id }, orderBy: { baseVersion: 'asc' } });
+    assert.deepEqual(approvals.map(row => row.body), [post.body, revised.body]);
+    assert.ok(approvals.every(row => row.status === 'approved' && row.decidedAt && row.reviewerId === article.authorId));
+
+    const legacy = { ...post, slug: 'grandfathered' };
+    const existing = await db.article.create({ data: { ...legacy, authorId: article.authorId } });
+    for (let i = 0; i < 2; i++) {
+      const result = await client.callTool({ name: 'admin_save_article', arguments: legacy });
+      assert.ok(!result.isError);
+    }
+    assert.equal(await db.blogSubmission.count({ where: { articleId: existing.id, status: 'approved' } }), 1);
+    assert.deepEqual(await deliveries(existing.id), []);
+
+    const other = await db.article.create({ data: { ...post, slug: 'another-writer', authorId: scopedUser.id } });
+    const takeover = await client.callTool({ name: 'admin_save_article', arguments: { ...revised, slug: other.slug } });
+    assert.equal(takeover.isError, true);
+    assert.deepEqual(await db.article.findUnique({ where: { id: other.id } }), other);
+    assert.equal(await db.blogSubmission.count({ where: { articleId: other.id } }), 0);
+  });
+
+  await t.test('an editor with article and MCP access cannot self-approve a blog', async t => {
+    const assigned = await request(`/admin/users/${scopedUser.id}/roles`, 'PUT', { roleKeys: ['editor'] }, editor);
+    assert.equal(assigned.status, 200);
+    const key = await request('/agent/api-keys', 'POST', { name: 'scoped-key' }, scopedCookie);
+    const { token } = await key.json();
+    const client = new Client({ name: 'scoped-blog', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }));
+    t.after(() => client.close());
+    const post = { ...blog, slug: 'ordinary-save' };
+    const saved = await client.callTool({ name: 'admin_save_article', arguments: post });
+    assert.ok(!saved.isError);
+    const original = await db.article.findUniqueOrThrow({ where: { slug: post.slug } });
+    const denied = await client.callTool({ name: 'admin_save_article', arguments: { ...post, published: true } });
+    assert.equal(denied.isError, true);
+    assert.deepEqual(await db.article.findUnique({ where: { slug: post.slug } }), original);
+    assert.equal(await db.blogSubmission.count({ where: { articleId: original.id } }), 0);
   });
 });

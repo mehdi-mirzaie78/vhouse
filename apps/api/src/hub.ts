@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { Auth } from './auth';
 import { validBlogMarkdown } from './blog-markdown';
-import { queuePublishedArticle } from './integrations';
+import { saveArticleBySlug } from './article-writes';
 import { Database, makerSelect } from './database';
 import { RbacService } from './rbac';
 import { read } from './validation';
@@ -198,19 +198,8 @@ export class HubController {
   async saveArticle(@Body() input: unknown, @Req() req: Request) {
     const { user } = await this.rbac.requireAdmin(req, 'articles.manage');
     const data = read(articleInput, input);
-    if (data.projectSlug && !await this.db.project.findUnique({ where: { slug: data.projectSlug } })) {
-      throw new BadRequestException('Linked product not found.');
-    }
-    return this.db.$transaction(async (tx) => {
-      const previous = await tx.article.findUnique({ where: { slug: data.slug }, select: { published: true } });
-      const article = await tx.article.upsert({
-        where: { slug: data.slug },
-        create: { ...data, authorId: user.id },
-        update: data,
-      });
-      if (!previous?.published) await queuePublishedArticle(tx, article);
-      return article;
-    });
+    const { author, ...article } = await saveArticleBySlug(this.db, user.id, data, { canUpdate: true });
+    return article;
   }
   @Get('admin/posts')
   async adminPosts(@Req() req: Request) { await this.rbac.requireAdmin(req, 'posts.read'); const rows = await this.db.post.findMany({ include: { maker: { select: makerSelect }, _count: { select: { votes: true, replies: true } } }, orderBy: { createdAt: 'desc' }, take: 200 }); return { items: rows.map(({ _count, ...p }) => ({ ...p, votes: _count.votes, replyCount: _count.replies })) }; }
