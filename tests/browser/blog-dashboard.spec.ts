@@ -27,7 +27,7 @@ test("profile to private draft and back uses the owner API", async ({ page }) =>
   await page.getByLabel("Body", { exact: true }).fill("Preserve this text");
   await page.getByRole("button", { name: "Switch language to Persian" }).click();
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/dashboard\/blogs\/[^/]+\/edit$/);
-  await expect(page.getByRole("textbox", { name: "متن", exact: true })).toHaveValue("Preserve this text");
+  await expect(page.getByRole("textbox", { name: "متن", exact: true })).toHaveText("Preserve this text");
   await expect(page.getByRole("textbox", { name: "خلاصه", exact: true })).toHaveValue("short");
   page.once("dialog", dialog => dialog.dismiss());
   await page.getByRole("link", { name: "بلاگ‌های من" }).click();
@@ -57,7 +57,7 @@ test("private queue recovers from errors and separates decisions from live blogs
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("No blogs yet.")).toBeVisible();
   state = "loaded";
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   for (const label of ["Pending review", "Rejected", "Approved", "Published", rejected.decisionReason]) {
     await expect(page.getByText(label, { exact: true })).toBeVisible();
   }
@@ -76,7 +76,7 @@ test("private queue recovers from errors and separates decisions from live blogs
   await page.route("**/api/me/blogs/copy", route => route.fulfill({ json: { ...row, id: "copy", status: "draft", body: "Private source" } }));
   await page.getByRole("button", { name: "Start a revision" }).click();
   await page.getByRole("button", { name: "Continue without the project" }).click({ timeout: 5000 });
-  await expect(page.getByRole("textbox", { name: "Body" })).toHaveValue("Private source");
+  await expect(page.getByRole("textbox", { name: "Body" })).toHaveText("Private source");
   await page.goto("/blog");
   await page.getByRole("link", { name: "بلاگ‌های من" }).click();
   await expect(page.getByText("در انتظار بررسی", { exact: true })).toBeVisible();

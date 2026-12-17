@@ -9,6 +9,7 @@ import Link from "../ui/locale-link";
 import { isApiStatus, Page, Status } from "./shared";
 import { editPath, missingProject, PrivateResource, SignIn, StartRevision, SubmissionInfo, type Submission } from "./blog-dashboard";
 import styles from "./blogs.module.css";
+import type { BlogEditor } from "./blog-editor";
 
 type Draft = Submission & { body: string };
 
@@ -37,9 +38,15 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
   const form = useRef<HTMLFormElement>(null);
   const dirty = useRef(false);
   const [storageError, setStorageError] = useState(false);
+  const body = useRef<HTMLInputElement>(null);
+  const [VisualEditor, setVisualEditor] = useState<typeof BlogEditor>();
+  const [editorState, setEditorState] = useState<"loading" | "ready" | "legacy" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
 
   // Carry incomplete input across the full-page locale change, only in this tab.
   useEffect(() => {
+    // Initialize once. React reapplies a hidden input's defaultValue on rerender.
+    if (body.current && !dirty.current) body.current.value = initial?.body ?? "";
     const key = "vhouse:blog-language";
     try {
       const stored = sessionStorage.getItem(key);
@@ -56,6 +63,29 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
       // Storage can be disabled. Keep normal editing available.
     }
   }, [documentKey, initial]);
+
+  useEffect(() => {
+    let active = true;
+    import("./blog-editor").then(module => {
+      if (!active) return;
+      if (!module.supported(body.current!.value)) setEditorState("legacy");
+      else setVisualEditor(() => module.BlogEditor);
+    }).catch(() => { if (active) setEditorState("failed"); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  function retryEditor() {
+    setVisualEditor(undefined);
+    setEditorState("loading");
+    setAttempt(n => n + 1);
+  }
+
+  function changeBody(value: string) {
+    if (!body.current) return;
+    body.current.value = value;
+    dirty.current = true;
+    setSaved(false);
+  }
 
   useEffect(() => {
     function changeLanguage(event: Event) {
@@ -92,8 +122,9 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || editorState !== "ready") return;
     const fields = Object.fromEntries(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter));
+    if (draft && fields.body === draft.body) delete fields.body;
     setBusy(true);
     setError(undefined);
     try {
@@ -117,8 +148,22 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
     {draft && <SubmissionInfo item={draft} />}
     <label>{t("Title")}<input name="title" dir="auto" defaultValue={initial?.title} maxLength={160} disabled={busy} /></label>
     <label>{t("Summary")}<textarea name="summary" dir="auto" defaultValue={initial?.summary} maxLength={600} disabled={busy} /></label>
-    <label>{t("Body")}<textarea name="body" dir="auto" rows={12} defaultValue={initial?.body} maxLength={12000} disabled={busy} /></label>
-    <div><button className="button primary" disabled={busy}>{t("Save draft")}</button></div>
+    {/* A textarea would normalize CRLF even when only the title changes. */}
+    <input type="hidden" ref={body} name="body" />
+    <div>{t("Body")}</div>
+    {editorState === "loading" && <Status>{t("Loading…")}</Status>}
+    {editorState === "failed" || editorState === "legacy" ? <div>
+      <Status error>{t(editorState === "legacy" ? "Unsupported formatting. Replacing it starts with a blank body." : "Could not open the editor.")}</Status>
+      <div className={styles.source} dir="auto">{body.current?.value}</div>
+      <button type="button" className="button" onClick={() => {
+        if (editorState === "legacy") changeBody("");
+        retryEditor();
+      }}>{t(editorState === "legacy" ? "Replace unsupported text" : "Try again")}</button>
+    </div> : VisualEditor && <div className={styles.editor} inert={busy}>
+      <VisualEditor source={body.current?.value ?? ""} onChange={changeBody}
+        onReady={() => setEditorState("ready")} onFailure={() => setEditorState("failed")} />
+    </div>}
+    <div><button className="button primary" disabled={busy || editorState !== "ready"}>{t("Save draft")}</button></div>
     {saved && <Status>{t("Draft saved.")}</Status>}
     {storageError && <Status error>{t("Save your draft before changing language.")}</Status>}
     {isApiStatus(error, 401) ? <SignIn newTab /> : missingProject(error) ? <>

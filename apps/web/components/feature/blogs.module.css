@@ -29,3 +29,15 @@
 .card a:hover { color: var(--lime); }
 .feedback { padding-inline-start: 14px; border-inline-start: 3px solid var(--violet); }
 .feedback p, .source { white-space: pre-wrap; line-height: 1.85; }
+.editor :global(.ProseMirror) {
+  min-block-size: 18rem;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.editor :global(.ProseMirror):focus { outline: 2px solid var(--violet); }
+.editor :is(pre, code) { direction: ltr; unicode-bidi: isolate; }
+.editor pre { overflow-x: auto; }
+.editor a { text-decoration: underline; }
