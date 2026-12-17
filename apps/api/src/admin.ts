@@ -619,6 +619,31 @@ export class AdminService {
     return { id: existing.id, slug: existing.slug, deleted: true };
   }
 
+  async listBlogSubmissions(query: Record<string, string | undefined>) {
+    const { page, limit } = paginate(query);
+    const where = { status: "pending" };
+    // A withdrawal between reads must not change the total for this page.
+    const [rows, total] = await this.db.$transaction([
+      this.db.blogSubmission.findMany({
+        where,
+        orderBy: [{ submittedAt: "asc" }, { id: "asc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true, revision: true, status: true, submittedAt: true, title: true, summary: true,
+          author: { select: { id: true, name: true, handle: true } },
+          article: { select: { slug: true, kind: true, published: true, authorId: true } },
+        },
+      }),
+      this.db.blogSubmission.count({ where }),
+    ], { isolationLevel: "Serializable" });
+    const data = rows.map(({ article, ...row }) => ({
+      ...row,
+      liveSlug: article?.published && article.kind === "blog" && article.authorId === row.author.id ? article.slug : null,
+    }));
+    return listResult(data, total, page, limit);
+  }
+
   async listArticles(query: Record<string, string | undefined>) {
     const { page, limit, search, sortBy, sortOrder } = paginate(query);
     const published = parseBool(query.published);
@@ -1734,6 +1759,12 @@ export class AdminController {
   async deleteProject(@Param("id") id: string, @Req() req: Request) {
     await this.rbac.requireAdmin(req, "projects.delete");
     return this.admin.deleteProject(id);
+  }
+
+  @Get("blog-submissions")
+  async blogSubmissions(@Query() query: Record<string, string | undefined>, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "articles.moderate");
+    return this.admin.listBlogSubmissions(query);
   }
 
   @Get("articles")

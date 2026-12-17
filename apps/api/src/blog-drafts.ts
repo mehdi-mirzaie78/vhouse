@@ -1,6 +1,6 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Get, Inject, NotFoundException,
-  Param, Patch, Post, Req,
+  BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Inject, NotFoundException,
+  Param, Patch, Post, Req, ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -27,8 +27,11 @@ const createInput = z.union([
   z.strictObject({ articleId: sourceId, projectSlug: clearProject }),
   z.strictObject({ rejectedSubmissionId: sourceId, projectSlug: clearProject }),
 ]);
-const saveInput = draftFields.partial().extend({ revision: z.int().positive() })
+const revisionInput = z.strictObject({ revision: z.int().positive() }, { error: 'Supply only the draft revision.' });
+const saveInput = draftFields.partial().extend(revisionInput.shape)
   .refine(input => Object.keys(input).length > 1, 'Supply at least one draft field.');
+const completeDraft = z.object(draftFields.shape)
+  .refine(fields => fields.title && fields.summary && fields.body, 'A title, summary and body are required.');
 
 const summarySelect = {
   id: true, articleId: true, status: true, revision: true, baseVersion: true,
@@ -49,6 +52,25 @@ async function checkProject(tx: Transaction, slug: string | undefined) {
   if (slug && !await tx.project.findUnique({ where: { slug }, select: { id: true } })) {
     throw new BadRequestException('Linked product not found.');
   }
+}
+
+function currentArticle({ articleId, baseVersion }: Pick<Summary, 'articleId' | 'baseVersion'>, authorId: string) {
+  return {
+    articleId, baseVersion,
+    ...(articleId && { article: { authorId, kind: 'blog', contentVersion: baseVersion } }),
+  };
+}
+
+async function updateRevision(
+  tx: Transaction,
+  where: Prisma.BlogSubmissionWhereInput & { id: string; authorId: string; revision: number; status: 'draft' | 'pending' },
+  data: Prisma.BlogSubmissionUpdateManyMutationInput,
+) {
+  const saved = await tx.blogSubmission.updateMany({ where, data });
+  if (!saved.count) throw new ConflictException('This draft changed. Reopen it before continuing.');
+  return tx.blogSubmission.findUniqueOrThrow({
+    where: { id: where.id, authorId: where.authorId }, select: detailSelect,
+  });
 }
 
 async function copySource(tx: Transaction, authorId: string, source: { articleId: string } | { rejectedSubmissionId: string }) {
@@ -152,15 +174,43 @@ export class BlogDraftsController {
       if (!existing) throw new NotFoundException();
       if (existing.articleId && changes.proposedSlug !== undefined) throw new BadRequestException();
       await checkProject(tx, changes.projectSlug ?? existing.projectSlug);
-      const saved = await tx.blogSubmission.updateMany({
-        where: {
-          id, authorId, revision, status: 'draft', articleId: existing.articleId, baseVersion: existing.baseVersion,
-          ...(existing.articleId && { article: { authorId, kind: 'blog', contentVersion: existing.baseVersion } }),
-        },
-        data: { ...changes, revision: { increment: 1 } },
-      });
-      if (!saved.count) throw new ConflictException('This draft changed. Reopen it before saving.');
-      return tx.blogSubmission.findUniqueOrThrow({ where: { id, authorId }, select: detailSelect });
+      return updateRevision(tx, { id, authorId, revision, status: 'draft', ...currentArticle(existing, authorId) },
+        { ...changes, revision: { increment: 1 } });
+    });
+    return memberView(draft, authorId);
+  }
+
+  @Post(':id/submit')
+  @HttpCode(200)
+  async submit(@Req() request: Request, @Param('id') id: string, @Body() input: unknown) {
+    const { id: authorId } = await this.auth.require(request);
+    if (process.env.BLOG_SUBMISSIONS_ENABLED !== 'true') {
+      throw new ServiceUnavailableException('Blog submissions are currently disabled.');
+    }
+    const { revision } = read(revisionInput, input);
+    const pending = await this.write(async tx => {
+      const draft = await tx.blogSubmission.findFirst({ where: { id, authorId } });
+      if (!draft) throw new NotFoundException();
+      if (draft.status !== 'draft' || draft.revision !== revision) throw new ConflictException();
+      read(completeDraft, draft);
+      await checkProject(tx, draft.projectSlug);
+      return updateRevision(tx, { id, authorId, revision, status: 'draft', ...currentArticle(draft, authorId) },
+        { status: 'pending', submittedAt: new Date() });
+    });
+    return memberView(pending, authorId);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(200)
+  async withdraw(@Req() request: Request, @Param('id') id: string, @Body() input: unknown) {
+    const { id: authorId } = await this.auth.require(request);
+    const { revision } = read(revisionInput, input);
+    const draft = await this.write(async tx => {
+      const owned = await tx.blogSubmission.findFirst({ where: { id, authorId }, select: { id: true } });
+      if (!owned) throw new NotFoundException();
+      // Even a stale article or a deleted project must not prevent withdrawal.
+      return updateRevision(tx, { id, authorId, revision, status: 'pending' },
+        { status: 'draft', submittedAt: null, revision: { increment: 1 } });
     });
     return memberView(draft, authorId);
   }
