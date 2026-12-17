@@ -1,0 +1,178 @@
+import {
+  BadRequestException, Body, ConflictException, Controller, Get, Inject, NotFoundException,
+  Param, Patch, Post, Req,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { Auth } from './auth';
+import { validBlogMarkdown } from './blog-markdown';
+import { Database } from './database';
+import { Prisma } from './generated/prisma/client';
+import { read } from './validation';
+
+// PostgreSQL text cannot store NUL. Reject it consistently on both providers.
+const text = z.string().refine(value => !value.includes('\0'), 'Invalid text.');
+const draftFields = z.strictObject({
+  title: text.trim().max(160).refine(value => !value || value.length >= 2),
+  summary: text.trim().max(600).refine(value => !value || value.length >= 8),
+  body: text.trim().max(12000).refine(value => !value || (value.length >= 2 && validBlogMarkdown(value)),
+    'Blog body must contain supported Markdown and safe links.'),
+  proposedSlug: z.string().regex(/^(?:[a-z0-9-]{2,100})?$/),
+  projectSlug: text.trim().max(120),
+}, { error: 'Invalid draft fields.' });
+const sourceId = text.min(1).max(100);
+const clearProject = z.literal('').optional();
+const createInput = z.union([
+  draftFields.partial(),
+  z.strictObject({ articleId: sourceId, projectSlug: clearProject }),
+  z.strictObject({ rejectedSubmissionId: sourceId, projectSlug: clearProject }),
+]);
+const saveInput = draftFields.partial().extend({ revision: z.int().positive() })
+  .refine(input => Object.keys(input).length > 1, 'Supply at least one draft field.');
+
+const summarySelect = {
+  id: true, articleId: true, status: true, revision: true, baseVersion: true,
+  title: true, summary: true, proposedSlug: true, projectSlug: true,
+  createdAt: true, updatedAt: true, submittedAt: true, decidedAt: true, decisionReason: true,
+  article: { select: { authorId: true, kind: true, published: true, slug: true } },
+} satisfies Prisma.BlogSubmissionSelect;
+const detailSelect = { ...summarySelect, body: true } as const;
+type Summary = Prisma.BlogSubmissionGetPayload<{ select: typeof summarySelect }>;
+type Transaction = Prisma.TransactionClient;
+
+function memberView<T extends Summary>({ article, ...draft }: T, authorId: string) {
+  const live = article?.authorId === authorId && article.kind === 'blog' && article.published;
+  return { ...draft, liveSlug: live ? article.slug : null };
+}
+
+async function checkProject(tx: Transaction, slug: string | undefined) {
+  if (slug && !await tx.project.findUnique({ where: { slug }, select: { id: true } })) {
+    throw new BadRequestException('Linked product not found.');
+  }
+}
+
+async function copySource(tx: Transaction, authorId: string, source: { articleId: string } | { rejectedSubmissionId: string }) {
+  const content = { title: true, summary: true, body: true, projectSlug: true } as const;
+  if ('rejectedSubmissionId' in source) {
+    const rejected = await tx.blogSubmission.findFirst({
+      where: { id: source.rejectedSubmissionId, authorId },
+      select: { ...content, status: true, articleId: true, baseVersion: true, proposedSlug: true },
+    });
+    if (!rejected) throw new NotFoundException();
+    const { status, ...copy } = rejected;
+    if (status !== 'rejected') throw new ConflictException();
+    return copy;
+  }
+  const article = await tx.article.findFirst({
+    where: { id: source.articleId, authorId, kind: 'blog' },
+    select: { ...content, id: true, slug: true, contentVersion: true },
+  });
+  if (!article) throw new NotFoundException();
+  const { id, slug, contentVersion, ...copy } = article;
+  return { ...copy, articleId: id, proposedSlug: slug, baseVersion: contentVersion };
+}
+
+async function createDraft(tx: Transaction, authorId: string, input: z.infer<typeof createInput>) {
+  if (!('articleId' in input || 'rejectedSubmissionId' in input)) {
+    // A proposed slug is never a lookup key for an existing article.
+    await checkProject(tx, input.projectSlug);
+    return tx.blogSubmission.create({ data: { ...input, authorId }, select: detailSelect });
+  }
+  const { articleId, baseVersion, ...fields } = await copySource(tx, authorId, input);
+  if (articleId) {
+    if ('rejectedSubmissionId' in input) {
+      const target = await tx.article.findFirst({
+        where: { id: articleId, authorId, kind: 'blog' }, select: { contentVersion: true },
+      });
+      if (!target) throw new NotFoundException();
+      if (target.contentVersion !== baseVersion) throw new ConflictException();
+    }
+    // Older copies remain readable for comparison, but cannot block editing a newer publication.
+    const current = await tx.blogSubmission.findFirst({
+      where: { articleId, authorId, baseVersion, status: { in: ['draft', 'pending'] } },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], select: detailSelect,
+    });
+    if (current) {
+      if (current.status !== 'draft') throw new ConflictException();
+      return current;
+    }
+  }
+  // A linked project may have been deleted since the original was written.
+  if (input.projectSlug === '') fields.projectSlug = '';
+  // Check the original without reformatting its Markdown.
+  read(draftFields, fields);
+  await checkProject(tx, fields.projectSlug);
+  return tx.blogSubmission.create({
+    data: { ...fields, authorId, articleId, baseVersion }, select: detailSelect,
+  });
+}
+
+@Controller('me/blogs')
+export class BlogDraftsController {
+  constructor(@Inject(Database) private readonly db: Database, @Inject(Auth) private readonly auth: Auth) {}
+
+  @Get()
+  async list(@Req() request: Request) {
+    const { id: authorId } = await this.auth.require(request);
+    const orderBy = [{ updatedAt: 'desc' as const }, { id: 'desc' as const }];
+    const [rows, articles] = await this.db.$transaction([
+      this.db.blogSubmission.findMany({ where: { authorId }, select: summarySelect, orderBy }),
+      this.db.article.findMany({
+        where: { authorId, kind: 'blog' }, orderBy,
+        select: { id: true, title: true, slug: true, published: true, updatedAt: true },
+      }),
+    ]);
+    return { items: rows.map(row => memberView(row, authorId)), articles };
+  }
+
+  @Get(':id')
+  async get(@Req() request: Request, @Param('id') id: string) {
+    const { id: authorId } = await this.auth.require(request);
+    const draft = await this.db.blogSubmission.findFirst({ where: { id, authorId }, select: detailSelect });
+    if (!draft) throw new NotFoundException();
+    return memberView(draft, authorId);
+  }
+
+  @Post()
+  async create(@Req() request: Request, @Body() input: unknown) {
+    const { id: authorId } = await this.auth.require(request);
+    const data = read(createInput, input);
+    const draft = await this.write(tx => createDraft(tx, authorId, data));
+    return memberView(draft, authorId);
+  }
+
+  @Patch(':id')
+  async save(@Req() request: Request, @Param('id') id: string, @Body() input: unknown) {
+    const { id: authorId } = await this.auth.require(request);
+    const { revision, ...changes } = read(saveInput, input);
+    const draft = await this.write(async tx => {
+      const existing = await tx.blogSubmission.findFirst({
+        where: { id, authorId }, select: { articleId: true, baseVersion: true, projectSlug: true },
+      });
+      if (!existing) throw new NotFoundException();
+      if (existing.articleId && changes.proposedSlug !== undefined) throw new BadRequestException();
+      await checkProject(tx, changes.projectSlug ?? existing.projectSlug);
+      const saved = await tx.blogSubmission.updateMany({
+        where: {
+          id, authorId, revision, status: 'draft', articleId: existing.articleId, baseVersion: existing.baseVersion,
+          ...(existing.articleId && { article: { authorId, kind: 'blog', contentVersion: existing.baseVersion } }),
+        },
+        data: { ...changes, revision: { increment: 1 } },
+      });
+      if (!saved.count) throw new ConflictException('This draft changed. Reopen it before saving.');
+      return tx.blogSubmission.findUniqueOrThrow({ where: { id, authorId }, select: detailSelect });
+    });
+    return memberView(draft, authorId);
+  }
+
+  private async write<T>(work: (tx: Transaction) => Promise<T>) {
+    try {
+      return await this.db.$transaction(work, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+        throw new ConflictException('The draft changed. Please retry.');
+      }
+      throw error;
+    }
+  }
+}

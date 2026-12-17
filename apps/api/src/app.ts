@@ -13,6 +13,7 @@ import { DashboardController, ProjectsController } from "./projects";
 import { SetupsController } from "./setups";
 import { ToolsController } from "./tools";
 import { HubController } from "./hub";
+import { BlogDraftsController } from "./blog-drafts";
 import { McpController, mountMcp } from "./mcp";
 import { AgentOAuth } from "./agent-oauth";
 import { AgentActions } from "./agent-actions";
@@ -39,6 +40,7 @@ class HealthController {
 
 @Module({
   controllers: [
+    BlogDraftsController,
     AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
   ],
   providers: [Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
