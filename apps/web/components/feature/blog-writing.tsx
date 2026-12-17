@@ -9,9 +9,13 @@ import Link from "../ui/locale-link";
 import { isApiStatus, Page, Status } from "./shared";
 import { editPath, missingProject, PrivateResource, SignIn, StartRevision, SubmissionInfo, type Submission } from "./blog-dashboard";
 import styles from "./blogs.module.css";
-import type { BlogEditor } from "./blog-editor";
+import type { BlogEditor, BlogSession } from "./blog-editor";
 
 type Draft = Submission & { body: string };
+
+function updateDirection(field: HTMLInputElement | HTMLTextAreaElement) {
+  field.dir = textDirection(field.value) ?? "auto";
+}
 
 export function BlogWriting({ id }: { id?: string }) {
   const t = useTranslator();
@@ -39,6 +43,9 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
   const dirty = useRef(false);
   const [storageError, setStorageError] = useState(false);
   const body = useRef<HTMLInputElement>(null);
+  const activeField = useRef<HTMLInputElement | HTMLTextAreaElement | "body" | null>(null);
+  const session = useRef<BlogSession | undefined>(undefined);
+  const snapshot = useRef<(dirty: boolean, focused: boolean) => BlogSession>(null);
   const [VisualEditor, setVisualEditor] = useState<typeof BlogEditor>();
   const [editorState, setEditorState] = useState<"loading" | "ready" | "legacy" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -54,11 +61,20 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
       sessionStorage.removeItem(key);
       const copy = JSON.parse(stored);
       if (copy.key !== documentKey || copy.revision !== initial?.revision) return;
+      session.current = copy.editor;
       for (const name of ["title", "summary", "body"]) {
         const field = form.current?.elements.namedItem(name);
-        if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = copy.fields[name];
+        if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+          if (copy.fields) field.value = copy.fields[name];
+          if (name === "body") continue;
+          updateDirection(field);
+          if (copy.range?.name === name) {
+            field.focus();
+            field.setSelectionRange(copy.range.start, copy.range.end, copy.range.direction);
+          }
+        }
       }
-      dirty.current = true;
+      dirty.current = !!copy.fields;
     } catch {
       // Storage can be disabled. Keep normal editing available.
     }
@@ -90,14 +106,22 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
   useEffect(() => {
     function changeLanguage(event: Event) {
       if (busy) return event.preventDefault();
-      if (!dirty.current || !form.current) return;
+      const active = activeField.current;
+      if (!form.current || (!dirty.current && !active)) return;
       try {
-        const fields = Object.fromEntries(new FormData(form.current));
-        sessionStorage.setItem("vhouse:blog-language", JSON.stringify({ key: documentKey, revision: draft?.revision, fields }));
+        const fields = dirty.current ? Object.fromEntries(new FormData(form.current)) : undefined;
+        const range = active && active !== "body" ? {
+          name: active.name, start: active.selectionStart, end: active.selectionEnd, direction: active.selectionDirection,
+        } : undefined;
+        sessionStorage.setItem("vhouse:blog-language", JSON.stringify({
+          key: documentKey, revision: draft?.revision, fields, range, editor: snapshot.current?.(dirty.current, active === "body"),
+        }));
         dirty.current = false;
       } catch {
-        event.preventDefault();
-        setStorageError(true);
+        if (dirty.current) {
+          event.preventDefault();
+          setStorageError(true);
+        }
       }
     }
     function warn(event: BeforeUnloadEvent) {
@@ -146,8 +170,12 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
 
   return <form ref={form} className={styles.card} onSubmit={save} onChange={() => { dirty.current = true; setSaved(false); }}>
     {draft && <SubmissionInfo item={draft} />}
-    <label>{t("Title")}<input name="title" dir="auto" defaultValue={initial?.title} maxLength={160} disabled={busy} /></label>
-    <label>{t("Summary")}<textarea name="summary" dir="auto" defaultValue={initial?.summary} maxLength={600} disabled={busy} /></label>
+    <label>{t("Title")}<input name="title" dir={textDirection(initial?.title) ?? "auto"} onInput={e => updateDirection(e.currentTarget)}
+      onFocus={e => { activeField.current = e.currentTarget; }}
+      defaultValue={initial?.title} maxLength={160} disabled={busy} /></label>
+    <label>{t("Summary")}<textarea name="summary" dir={textDirection(initial?.summary) ?? "auto"} onInput={e => updateDirection(e.currentTarget)}
+      onFocus={e => { activeField.current = e.currentTarget; }}
+      defaultValue={initial?.summary} maxLength={600} disabled={busy} /></label>
     {/* A textarea would normalize CRLF even when only the title changes. */}
     <input type="hidden" ref={body} name="body" />
     <div>{t("Body")}</div>
@@ -159,9 +187,10 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
         if (editorState === "legacy") changeBody("");
         retryEditor();
       }}>{t(editorState === "legacy" ? "Replace unsupported text" : "Try again")}</button>
-    </div> : VisualEditor && <div className={styles.editor} inert={busy}>
-      <VisualEditor source={body.current?.value ?? ""} onChange={changeBody}
-        onReady={() => setEditorState("ready")} onFailure={() => setEditorState("failed")} />
+    </div> : VisualEditor && <div className={styles.editor} inert={busy} onFocus={() => { activeField.current = "body"; }}>
+      <VisualEditor source={body.current?.value ?? ""} session={session.current} onChange={changeBody}
+        onReady={read => { snapshot.current = read; session.current = undefined; setEditorState("ready"); }}
+        onFailure={() => { snapshot.current = null; setEditorState("failed"); }} />
     </div>}
     <div><button className="button primary" disabled={busy || editorState !== "ready"}>{t("Save draft")}</button></div>
     {saved && <Status>{t("Draft saved.")}</Status>}
