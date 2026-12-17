@@ -1,3 +1,5 @@
+'use client';
+
 import { Check, Copy } from 'lucide-react';
 import React, { useEffect, useState, type CSSProperties } from 'react';
 import { useTranslator } from '../ui/locale-provider';

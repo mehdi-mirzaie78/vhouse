@@ -12,10 +12,14 @@ import type { Maker } from '../../lib/types';
 import { PostEditor } from '../feature/forms';
 import s from './hub.module.css';
 
-const ArticleMarkdown = dynamic(() => import('./article-markdown')
-  .then(module => module.ArticleMarkdown)
+const ArticleBody = dynamic(() => import('./article-body')
+  .then(module => module.ArticleBody)
   // Keep the article readable as escaped text if a reader chunk fails to load.
-  .catch(() => function PlainArticle({ body }: { body: string }) { return <>{body}</>; }));
+  .catch(() => PlainArticle));
+
+function PlainArticle({ body }: { body: string }) {
+  return <article className={s.body} dir={textDirection(body)}>{body}</article>;
+}
 
 type Member = Maker & { id?: string; editor?: boolean; subscription?: {status: string; expiresAt: string} | null };
 type FeedPost = { id: string; title: string; body: string; kind: string; createdAt: string; maker: Maker; votes: number; voted: boolean; saved: boolean; featured: boolean; hidden?: boolean; replyCount: number; group?: {name:string;slug:string} | null; project?: {name:string;slug:string} | null };
@@ -115,9 +119,7 @@ export function ArticlePage({slug}:{slug:string}) {
           <>
             <p dir="auto">{article.author?.name}</p>
             {article.audioUrl && <audio controls preload="metadata" src={article.audioUrl} aria-label={article.title}/>}
-            <article className={blog ? s.markdown : s.body} dir={textDirection(article.body)}>
-              {blog ? <ArticleMarkdown body={article.body ?? ''}/> : article.body}
-            </article>
+            {blog ? <ArticleBody body={article.body ?? ''}/> : <PlainArticle body={article.body ?? ''}/>}
             {article.projectSlug && <Link className="button" href={`/projects/${enc(article.projectSlug)}`}>{t('Related product')}</Link>}
           </>
         )}

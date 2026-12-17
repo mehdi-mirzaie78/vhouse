@@ -71,7 +71,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   align-items: stretch;
-  max-inline-size: 1240px;
+  max-inline-size: var(--page-max);
   margin-inline: auto;
   gap: clamp(18px, 2.4vw, 28px);
 }
@@ -1118,7 +1118,7 @@
 
 /* Wide pages get more room on large screens. */
 @media (min-width: 1300px) {
-  .page.widePage { inline-size: min(1440px, calc(100% - 64px)); }
+  .page.widePage { inline-size: min(var(--page-max), calc(100% - 64px)); }
 }
 
 /* Mobile project page: a lean header so the gallery starts on the first screen. */

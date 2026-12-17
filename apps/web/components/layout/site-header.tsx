@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import { ChatsCircleIcon, CompassIcon, FilmStripIcon, HouseIcon, NewspaperIcon, PlugsConnectedIcon, UsersThreeIcon, WrenchIcon } from "@phosphor-icons/react";
+import { ChatsCircleIcon, CompassIcon, FilmStripIcon, HouseIcon, NewspaperIcon, PlugsConnectedIcon, WrenchIcon } from "@phosphor-icons/react";
 import { Plus, Search, UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "../ui/locale-link";
@@ -22,7 +22,6 @@ const links = [
   { href: "/explore", label: "Explore", icon: FilmStripIcon },
   { href: "/community", label: "Community", icon: ChatsCircleIcon },
   { href: "/tools", label: "Tools", icon: WrenchIcon },
-  { href: "/builders", label: "Builders", icon: UsersThreeIcon },
   { href: "/blog", label: "Blog", icon: NewspaperIcon },
 ];
 

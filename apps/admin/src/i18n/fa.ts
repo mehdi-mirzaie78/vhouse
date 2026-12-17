@@ -32,7 +32,7 @@ export const S = {
     groupGrowth: "رشد و درآمد",
     groupGrowthHint: "خبرنامه، تبلیغات و اشتراک‌های پلاس",
     groupPlatform: "پلتفرم و تنظیمات",
-    groupPlatformHint: "ایجنت‌ها و MCP، ظاهر پنل",
+    groupPlatformHint: "ایجنت‌ها، اتصال سرویس‌ها و تنظیمات پنل",
     articles: "بلاگ و مقالات",
     projects: "پروژه‌ها",
     setups: "ستاپ‌های AI",
@@ -48,6 +48,7 @@ export const S = {
     subscriptions: "اشتراک‌های پلاس",
     agents: "ایجنت‌ها و MCP",
     appearance: "ظاهر و تم پنل",
+    integrations: "اتصال‌های بیرونی",
   },
   common: {
     save: "ذخیره تغییرات",

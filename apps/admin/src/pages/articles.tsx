@@ -16,12 +16,14 @@ import {
   Tag,
 } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { ContentCoverButton } from "../components/ContentCoverButton";
 import { AdminPageHeader } from "../components/AdminPageHeader";
 import { enumLabel, extractErrorMessage, formatJalali, S } from "../i18n/fa";
 import { hasPermission, type AdminIdentity } from "../lib/adminAccess";
 
 interface ArticleRow {
   id: string;
+  cover?: { id: string } | null;
   slug: string;
   title: string;
   summary: string;
@@ -275,7 +277,8 @@ export const ArticlesPage = () => {
               title: S.common.actions,
               width: 130,
               render: (_, row) => (
-                <Space size="small">
+                <Space size="small" wrap>
+                  {canUpdate && <ContentCoverButton kind="articles" id={row.id} hasCover={Boolean(row.cover)} onChange={() => void tableQuery.refetch()} />}
                   {canUpdate && (
                     <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(row)} />
                   )}

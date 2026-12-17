@@ -8,7 +8,8 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslator();
   const tool = await getToolPage((await params).slug);
-  return tool ? { title: tool.name, description: tool.tagline } : { title: t("Tool") };
+  if (!tool) return { title: t("Tool") };
+  return { title: tool.name, description: tool.tagline, openGraph: { title: tool.name, description: tool.tagline, url: `/tools/${tool.slug}` }, twitter: { card: "summary_large_image", title: tool.name, description: tool.tagline } };
 }
 
 export default async function ToolEntryPage({ params }: Props) {

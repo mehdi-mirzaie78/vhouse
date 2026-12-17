@@ -13,13 +13,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslator();
   const project = await getProjectPage((await params).slug);
   if (!project) return { title: t("Project") };
-  const images = projectScreens(project).slice(0, 4).map((image) => ({ url: image.url, alt: project.name }));
+  // The share image comes from opengraph-image.tsx in this folder.
   return {
     title: project.name,
     description: project.tagline,
     alternates: { canonical: pagePath(project.slug) },
-    openGraph: { title: project.name, description: project.tagline, locale: "fa_IR", type: "website", url: pagePath(project.slug), images },
-    twitter: { card: images.length ? "summary_large_image" : "summary", title: project.name, description: project.tagline },
+    openGraph: { title: project.name, description: project.tagline, locale: "fa_IR", type: "website", url: pagePath(project.slug) },
+    twitter: { card: "summary_large_image", title: project.name, description: project.tagline },
   };
 }
 

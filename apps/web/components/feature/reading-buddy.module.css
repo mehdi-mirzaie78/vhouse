@@ -1,0 +1,53 @@
+.buddy { position: fixed; top: 0; left: 0; z-index: 75; width: 92px; direction: ltr; user-select: none; cursor: grab; touch-action: none; }
+.buddy:active { cursor: grabbing; }
+.launcher { display: flex; flex-direction: column; align-items: center; width: 92px; padding: 0; border: 0; background: transparent; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.character { display: block; width: 110px; height: 103px; overflow: visible; filter: drop-shadow(0 5px 10px #0003); transition: filter .2s; }
+.launcher:hover .character { filter: drop-shadow(0 3px 14px #b4d34c55); }
+.name { margin-top: -6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--muted); font-size: 10px; white-space: nowrap; }
+.mini { width: 44px; height: 44px; border: 1px solid var(--control-line); border-radius: 50%; color: var(--lime); background: var(--surface); box-shadow: 0 4px 20px #0002; }
+.panel { position: fixed; z-index: 76; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 17px 17px 0; border: 1px solid var(--control-line); border-radius: 20px; background: var(--surface); color: var(--ink); box-shadow: 0 14px 60px #0003; }
+.panelHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+.eyebrow { color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: 1px; }
+.panel h2 { margin: 7px 0 0; font-size: 18px; font-weight: 650; letter-spacing: -.5px; }
+.iconButton { display: grid; flex-shrink: 0; place-items: center; width: 44px; height: 44px; margin: -7px -9px 0; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--muted); }
+.iconButton:hover { background: var(--control-hover); color: var(--ink); }
+.status { min-height: 34px; margin: 12px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.activities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.activities button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 77px; padding: 9px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--canvas); color: var(--muted); font-size: 11px; transition: background .16s, color .16s, border-color .16s; }
+.activities button:hover { color: var(--ink); border-color: var(--muted); }
+.activities button[aria-pressed="true"] { border-color: var(--lime); background: color-mix(in srgb, var(--lime) 9%, var(--surface)); color: var(--lime); }
+.actionArea { display: flex; align-items: center; justify-content: center; min-height: 82px; }
+.actionArea p { max-width: 190px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.action { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; padding: 9px 12px; border: 0; border-radius: 11px; background: var(--action); color: #1b260b; font-size: 13px; font-weight: 650; }
+.action:hover { filter: brightness(1.05); }
+.warm { background: #ffb585; color: #42220f; }
+.panelFooter { display: flex; justify-content: space-between; align-items: center; min-height: 47px; border-top: 1px solid var(--line); color: var(--muted); font-size: 10px; }
+.panelFooter > span { display: flex; align-items: center; gap: 6px; }
+.panelFooter button { display: grid; place-items: center; width: 44px; height: 44px; margin-inline-end: -10px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); }
+.panelFooter button:hover { color: var(--ink); background: var(--control-hover); }
+.dot { width: 5px; height: 5px; border-radius: 50%; background: var(--lime); }
+.smoke { position: fixed; inset: 0; z-index: 74; width: 100%; height: 100%; pointer-events: none; }
+.body { transform-origin: 60px 95px; animation: breathe 4s ease-in-out infinite; }
+.eyes { transform-origin: 60px 53px; animation: blink 6s infinite; }
+.cup { transform-origin: 61px 77px; }
+.sip .cup { animation: sip 2.4s ease-in-out both; }
+.sip .eyes, .rest .eyes { transform: scaleY(.18); animation: none; }
+.steam { animation: steam 2s ease-in-out infinite; }
+.ember { animation: glow 1.8s ease-in-out infinite; }
+.flame { transform-origin: 94px 81px; animation: flicker .15s alternate infinite; }
+.lighter { animation: light .85s ease-in-out both; }
+.zzz { animation: dream 3s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-3px) rotate(1deg); } }
+@keyframes blink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.1); } }
+@keyframes sip { 0%, 100% { transform: translate(0, 0) rotate(0); } 25%, 70% { transform: translate(-8px, -15px) rotate(-18deg); } }
+@keyframes steam { 0%, 100% { opacity: .2; transform: translateY(0); } 50% { opacity: .7; transform: translateY(-4px); } }
+@keyframes glow { 0%, 100% { filter: drop-shadow(0 0 2px #ff9566); } 50% { filter: drop-shadow(0 0 5px #ff7547); } }
+@keyframes flicker { from { transform: scaleX(.8) rotate(-7deg); } to { transform: scaleX(1.1) rotate(5deg); } }
+@keyframes light { 0% { opacity: 0; transform: translateY(12px); } 25%, 80% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(12px); } }
+@keyframes dream { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .buddy *, .panel * { animation: none !important; transition: none !important; }
+  .sip .cup { transform: translate(-8px, -15px) rotate(-18deg); }
+}
+@media (prefers-reduced-transparency: reduce) { .smoke { display: none; } }
+@media (max-width: 767px) { .buddy, .panel, .smoke { display: none !important; } }

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createApp } from '../src/app';
 import { Database } from '../src/database';
+import { IntegrationsService } from '../src/integrations';
 import { registerAccount, verificationMailbox } from './auth-helpers';
 
 test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, async (t) => {
@@ -29,6 +30,17 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
   await app.listen(0, '127.0.0.1');
   const base = await app.getUrl();
   const db = app.get(Database);
+  // Inspect queued publications without running the external delivery worker.
+  app.get(IntegrationsService).onModuleDestroy();
+  await db.integrationDestination.create({
+    data: {
+      provider: 'telegram', name: 'Test channel', target: '@example', encryptedSecret: 'unused',
+      enabled: true, events: ['article.published'],
+    },
+  });
+  const deliveries = (entityId: string) => db.integrationDelivery.findMany({
+    where: { event: 'article.published', entityId }, select: { payload: true },
+  });
 
   async function request(path: string, method = 'GET', body?: unknown, cookie = '') {
     return fetch(`${base}${path}`, {
@@ -76,6 +88,7 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     assert.equal((await request('/hub/admin/articles', 'POST', blog, editor)).status, 201);
     const original = await stored();
     assert.equal(original?.body, blog.body);
+    assert.deepEqual(await deliveries(original.id), []);
     for (const path of ['/admin/articles', '/hub/admin/articles']) {
       assert.equal((await request(path, 'POST', unsafeBlog, editor)).status, 400);
     }
@@ -102,6 +115,11 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     for (const cookie of ['', memberCookie]) assert.equal((await read(cookie)).status, 404);
     assert.equal((await (await read(editor)).json()).body, blog.body);
     assert.equal((await patch({ published: true })).status, 200);
+    const article = await stored();
+    assert.ok(article);
+    assert.deepEqual(await deliveries(article.id), [
+      { payload: { slug: article.slug, name: article.title, tagline: article.summary } },
+    ]);
     const item = await list();
     assert.ok(item && !('body' in item) && !('audioUrl' in item));
     for (const cookie of ['', memberCookie]) {
@@ -134,9 +152,20 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     assert.equal(role.status, 201);
     const assigned = await request(`/admin/users/${scopedUser.id}/roles`, 'PUT', { roleKeys: ['article_writer'] }, editor);
     assert.equal(assigned.status, 200);
-    assert.equal((await request('/admin/articles', 'POST', { ...blog, slug: 'new-slug' }, scopedCookie)).status, 201);
+    const created = await request('/admin/articles', 'POST', { ...blog, slug: 'new-slug', published: true }, scopedCookie);
+    assert.equal(created.status, 201);
+    assert.equal((await deliveries((await created.json()).id)).length, 1);
     assert.equal((await request('/admin/articles', 'POST', { ...blog, body: 'replacement' }, scopedCookie)).status, 403);
     assert.equal((await stored())?.body, blog.body);
+  });
+
+  await t.test('legacy hub publication queues one delivery across retries', async () => {
+    const post = { ...blog, slug: 'hub-blog', published: true };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.equal((await request('/hub/admin/articles', 'POST', post, editor)).status, 201);
+    }
+    const article = await db.article.findUniqueOrThrow({ where: { slug: post.slug } });
+    assert.equal((await deliveries(article.id)).length, 1);
   });
 
   await t.test('MCP can publish and update Markdown while rejecting unsafe bodies', async t => {
@@ -164,5 +193,7 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
     const saved = await client.callTool({ name: 'admin_save_article', arguments: revised });
     assert.ok(!saved.isError);
     assert.equal((await (await request('/hub/articles/' + post.slug)).json()).body, revised.body);
+    const article = await db.article.findUniqueOrThrow({ where: { slug: post.slug } });
+    assert.equal((await deliveries(article.id)).length, 1);
   });
 });

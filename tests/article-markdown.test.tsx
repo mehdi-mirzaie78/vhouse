@@ -17,6 +17,7 @@ test('blog Markdown keeps each block in its own direction and renders references
     'An English paragraph with *فارسی*.',
     '- گزینهٔ یک\n- English item',
     '1. One\n2. Two',
+    '[منبع اصلی](https://example.org/release)',
     '> [منبع][source]',
     '[source]: https://example.org/long-english-source',
   ].join('\n\n');
@@ -30,6 +31,8 @@ test('blog Markdown keeps each block in its own direction and renders references
   assert.match(html, /<li dir="ltr">English item/);
   assert.match(html, /<ol dir="ltr">/);
   assert.match(html, /<blockquote dir="rtl">/);
+  assert.match(html, /href="https:\/\/example.org\/release"/);
+  assert.doesNotMatch(html, /\[منبع اصلی\]/);
   assert.match(html, /href="https:\/\/example.org\/long-english-source"/);
   assert.match(html, /rel="noopener noreferrer"/);
 });

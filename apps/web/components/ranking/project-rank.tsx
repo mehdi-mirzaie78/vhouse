@@ -4,8 +4,8 @@ import { useFormats, useTranslator } from "../ui/locale-provider";
 import { Flame, Medal } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { motion, useAnimationControls, useReducedMotion } from "motion/react";
-import { PiCrownSimpleFill, PiMedalFill, PiLightningFill, PiPlantFill, PiRocketLaunchFill } from "react-icons/pi";
 import { getProjectLevel } from "../../lib/project-ranking";
+import { TierGlyph } from "./tier-glyph";
 
 import styles from "./ranking.module.css";
 
@@ -16,8 +16,6 @@ const tierMotion = [
   { scale: [1, .93, 1.19, 1], rotate: [0, -9, 12, 0], y: [0, 2, -12, 0] },
   { scale: [1, 1.3, 1.08, 1], rotate: [0, -13, 8, 0], y: [0, -8, -3, 0] },
 ];
-
-export const tierIcons = [PiPlantFill, PiLightningFill, PiMedalFill, PiRocketLaunchFill, PiCrownSimpleFill] as const;
 
 export function CardRank({ votes, rank, hot, weekly }: {
   votes: number;
@@ -42,7 +40,6 @@ export function ProjectRank({ votes }: { votes: number }) {
   const { formatNumber } = useFormats();
   const t = useTranslator();
   const tier = getProjectLevel(votes);
-  const Icon = tierIcons[tier.level - 1];
   const previous = useRef(tier.level);
   const animation = useAnimationControls();
   const reducedMotion = useReducedMotion();
@@ -60,7 +57,7 @@ export function ProjectRank({ votes }: { votes: number }) {
   return (
     <div className={styles.tierRow} data-tier={tier.level}>
       <motion.span className={styles.tierEmblem} animate={animation} aria-hidden="true">
-        <Icon size={19} />
+        <TierGlyph level={tier.level} size={20} />
       </motion.span>
       <span className={styles.tierIdentity} aria-live="polite">
         <span className={styles.tierName}>{t(tier.name)}</span>

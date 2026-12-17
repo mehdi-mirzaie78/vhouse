@@ -2,6 +2,7 @@ import { lazy, type ComponentType, type ReactNode } from "react";
 import type { ResourceProps } from "@refinedev/core";
 import {
   AppstoreOutlined,
+  ApiOutlined,
   BgColorsOutlined,
   BulbOutlined,
   ClusterOutlined,
@@ -45,6 +46,7 @@ const AdvertisingPage = lazyNamed(() => import("./pages/advertising"), "Advertis
 const SubscriptionsPage = lazyNamed(() => import("./pages/subscriptions"), "SubscriptionsPage");
 const AgentsPage = lazyNamed(() => import("./pages/agents"), "AgentsPage");
 const AppearancePage = lazyNamed(() => import("./pages/appearance"), "AppearancePage");
+const IntegrationsPage = lazyNamed(() => import("./pages/integrations"), "IntegrationsPage");
 
 export type AdminDomain = "content" | "community" | "growth" | "platform";
 
@@ -203,6 +205,14 @@ export const RESOURCE_ENTRIES: ResourceEntry[] = [
     icon: <BgColorsOutlined />,
     domain: "platform",
     element: <AppearancePage />,
+  },
+  {
+    name: "integrations",
+    path: "/integrations",
+    label: S.nav.integrations,
+    icon: <ApiOutlined />,
+    domain: "platform",
+    element: <IntegrationsPage />,
   },
 ];
 

@@ -63,5 +63,5 @@
 }
 
 @media (min-width: 1280px) {
-  :global(.shell):has(> .hub[data-signed-in]) { inline-size: min(1480px, calc(100% - 64px)); }
+  :global(.shell):has(> .hub[data-signed-in]) { inline-size: min(var(--page-max), calc(100% - 64px)); }
 }
