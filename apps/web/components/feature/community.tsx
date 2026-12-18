@@ -184,7 +184,6 @@ export function Community({ kind: initialKind, projectSlug }: { kind: Kind; proj
   }
 
   const loginHref = `/login?next=${encodeURIComponent("/community#compose")}`;
-  const registerHref = `/register?next=${encodeURIComponent("/community#compose")}`;
 
   return (
     <div className={`shell ${forum.page} ${forum.communityPage}`}>
@@ -234,7 +233,6 @@ export function Community({ kind: initialKind, projectSlug }: { kind: Kind; proj
               </div>
               <div className={forum.signInActions}>
                 <Link className="button primary" href={loginHref}>{t("Sign in")}</Link>
-                <Link className="button" href={registerHref}>{t("Join the community")}</Link>
               </div>
             </div>
           ) : !composing ? (

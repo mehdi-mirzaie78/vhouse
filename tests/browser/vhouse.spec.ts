@@ -38,7 +38,11 @@ test("discover a launch and find its maker with command search", async ({ page }
 
 test("register, publish, vote, measure visits and edit a project", async ({ page }) => {
   test.setTimeout(60_000);
-  await page.goto("/register?next=%2Fsubmit");
+  await page.goto("/login?next=%2Fsubmit");
+  await expect(page.getByRole("link", { name: /Continue with AI/ })).toHaveAttribute("href", "/mcp");
+  await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+  await expect(page.getByText("Do you want to sign in or create a new account?")).toBeVisible();
+  await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await page.getByLabel("Name", { exact: true }).fill("سازنده آزمایشی");
   await page.getByLabel("Username").fill("browser-maker");
   await page.getByLabel("Email").fill("browser-maker@example.test");
@@ -184,7 +188,9 @@ test("register, publish, vote, measure visits and edit a project", async ({ page
 test("sign in, post help and publish a project build update", async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto("/login?next=%2Fhelp");
-  await expect(page.getByText("New to vhouse?")).toBeVisible();
+  await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+  await expect(page.getByText("Do you want to sign in or create a new account?")).toBeVisible();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByLabel("Email").fill("maker@vhouse.local");
   await page.getByLabel("Password").fill("VHouse-demo-2026");
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();

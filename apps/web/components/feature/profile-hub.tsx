@@ -57,7 +57,6 @@ export function ProfileHub() {
               <p>{t("Sign in to manage your profile and publish products.")}</p>
               <div className={styles.guestActions}>
                 <Link href="/login?next=%2Fprofile" className="button primary">{t("Sign in")}</Link>
-                <Link href="/register?next=%2Fprofile" className="button">{t("Sign up")}</Link>
               </div>
             </div>
           )}

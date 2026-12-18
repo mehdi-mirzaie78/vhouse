@@ -70,7 +70,7 @@ export function Makers() {
             </li>
           ))}
         </ul>
-      ) : <div className={featureStyles.recovery}><Status>{search || availability ? t("No builders match these filters.") : t("No builders with projects yet.")}</Status>{search || availability ? <button className="button" onClick={() => { setQuery(""); setAvailability(""); }}>{t("Clear filters")}</button> : <Link className="button primary" href="/register">{t("Join the community")}</Link>}</div>}
+      ) : <div className={featureStyles.recovery}><Status>{search || availability ? t("No builders match these filters.") : t("No builders with projects yet.")}</Status>{search || availability ? <button className="button" onClick={() => { setQuery(""); setAvailability(""); }}>{t("Clear filters")}</button> : <Link className="button primary" href="/login">{t("Join the community")}</Link>}</div>}
     </div>
   );
 }
