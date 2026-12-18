@@ -1,4 +1,5 @@
 "use client";
+import dynamic from 'next/dynamic';
 import Link from "../ui/locale-link";
 import { usePathname } from "../../lib/locale-navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -10,6 +11,15 @@ import { Page, Status, LoadError, isApiStatus, useResource } from '../feature/sh
 import type { Maker } from '../../lib/types';
 import { PostEditor } from '../feature/forms';
 import s from './hub.module.css';
+
+const ArticleBody = dynamic(() => import('./article-body')
+  .then(module => module.ArticleBody)
+  // Keep the article readable as escaped text if a reader chunk fails to load.
+  .catch(() => PlainArticle));
+
+function PlainArticle({ body }: { body: string }) {
+  return <article className={s.body} dir={textDirection(body)}>{body}</article>;
+}
 
 type Member = Maker & { id?: string; editor?: boolean; subscription?: {status: string; expiresAt: string} | null };
 type FeedPost = { id: string; title: string; body: string; kind: string; createdAt: string; maker: Maker; votes: number; voted: boolean; saved: boolean; featured: boolean; hidden?: boolean; replyCount: number; group?: {name:string;slug:string} | null; project?: {name:string;slug:string} | null };
@@ -88,7 +98,34 @@ export function ArticlesPage({kind='story'}:{kind?:string}) {
  return <Page wide title={t(kind==='blog'?'Blog':kind==='idea'?'Ideas database':kind==='podcast'?'Podcast':kind==='guide'?'Starting up':'Founder stories')} description={t('Practical lessons from independent builders.')}><HubNav/><div className={s.filters}><label>{t('Search')}<input value={q} type="search" onChange={e=>setQ(e.target.value)}/></label></div><div className={s.grid}>{state.error?<LoadError onRetry={()=>setV(x=>x+1)}>{fail(state.error)}</LoadError>:!state.data?<Status>{t('Loading…')}</Status>:matches.map(a=><ArticleCard key={a.id} article={a}/>)}</div>{state.data&&matches.length===0&&<div><Status>{t(q?'No articles match this search.':'No articles yet.')}</Status>{q&&<button type="button" className="button" onClick={()=>setQ('')}>{t('Clear filters')}</button>}</div>}</Page>;
 }
 function ArticleCard({article:a}:{article:Article}) {const t=useTranslator();return <article className={s.card}><div className={s.meta}>{a.premium&&<span className={s.badge}>Plus</span>}{a.featured&&<span className={s.badge}>{t('Featured')}</span>}<bdi>{a.author?.name}</bdi></div><h2 dir="auto"><Link href={`/${a.kind==='blog'?'blog':'stories'}/${enc(a.slug)}`}>{a.title}</Link></h2><p dir="auto">{a.summary}</p></article>;}
-export function ArticlePage({slug}:{slug:string}) {const t=useTranslator();const [v,setV]=useState(0);const a=useResource<Article>(`/hub/articles/${enc(slug)}`,v);return <Page title={a.data?.title??t('Article')} description={a.data?.summary ? <span dir="auto" style={{display:"block"}}>{a.data.summary}</span> : undefined}><HubNav/>{a.error?isApiStatus(a.error,404)?<div><Status>{t('Article not found.')}</Status><Link className="button" href="/blog">{t('Blog')}</Link></div>:<LoadError onRetry={()=>setV(x=>x+1)}>{fail(a.error)}</LoadError>:!a.data?<Status>{t('Loading…')}</Status>:a.data.locked?<div className={s.note}><p>{t('This article is available to Plus members.')}</p><Link className="button primary" href="/plus">{t('View membership')}</Link></div>:<><p dir="auto">{a.data.author?.name}</p>{a.data.audioUrl&&<audio controls preload="metadata" src={a.data.audioUrl} aria-label={a.data.title}/>}<article className={s.body} dir={textDirection(a.data.body)}>{a.data.body}</article>{a.data.projectSlug&&<Link className="button" href={`/projects/${enc(a.data.projectSlug)}`}>{t('Related product')}</Link>}</>}</Page>;}
+export function ArticlePage({slug}:{slug:string}) {
+  const t = useTranslator();
+  const [v, setV] = useState(0);
+  const {data: article, error} = useResource<Article>(`/hub/articles/${enc(slug)}`, v);
+  const blog = article?.kind === 'blog';
+  return (
+    <Page title={article?.title ?? t('Article')} description={article?.summary ? <span dir="auto" style={{display:"block"}}>{article.summary}</span> : undefined}>
+      <HubNav/>
+      {error ? isApiStatus(error, 404) ? (
+        <><Status>{t('Article not found.')}</Status><Link className="button" href="/blog">{t('Blog')}</Link></>
+      ) : <LoadError onRetry={() => setV(x => x + 1)}>{fail(error)}</LoadError>
+        : !article ? <Status>{t('Loading…')}</Status>
+        : article.locked ? (
+          <div className={s.note}>
+            <p>{t('This article is available to Plus members.')}</p>
+            <Link className="button primary" href="/plus">{t('View membership')}</Link>
+          </div>
+        ) : (
+          <>
+            <p dir="auto">{article.author?.name}</p>
+            {article.audioUrl && <audio controls preload="metadata" src={article.audioUrl} aria-label={article.title}/>}
+            {blog ? <ArticleBody body={article.body ?? ''}/> : <PlainArticle body={article.body ?? ''}/>}
+            {article.projectSlug && <Link className="button" href={`/projects/${enc(article.projectSlug)}`}>{t('Related product')}</Link>}
+          </>
+        )}
+    </Page>
+  );
+}
 
 function NotificationText({text}:{text:string}) {
  const t=useTranslator();

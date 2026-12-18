@@ -193,6 +193,8 @@ export const persian: Readonly<Record<string, string>> = {
   "Copied": "کپی شد",
   "Copied to clipboard.": "در کلیپ‌بورد کپی شد.",
   "Copy address": "کپی نشانی",
+  "Copy code": "کپی کد",
+  "Plain text": "متن ساده",
   "Copy is unavailable. Select and copy the text instead.": "کپی خودکار در دسترس نیست. متن را انتخاب و کپی کنید.",
   "Copy request": "کپی درخواست",
   "Disconnecting…": "در حال قطع اتصال…",
