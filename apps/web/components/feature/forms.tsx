@@ -415,17 +415,19 @@ function EditProject({ slug, maker }: { slug: string; maker: Maker }) {
 
 export function Submit({ edit, shared }: { edit: string; shared?: SharedProject }) {
   const t = useTranslator();
+  const router = useRouter();
   const session = useResource<Maker | null>("/auth/me");
   const destination = edit ? `/submit?edit=${encodeURIComponent(edit)}` : "/submit";
+  const registerHref = `/register?next=${encodeURIComponent(destination)}`;
+
+  useEffect(() => {
+    if (session.data === null) router.replace(registerHref);
+  }, [session.data, registerHref, router]);
+
   return (
     <Page wide agentTask={edit ? "project_update" : "project"} title={edit ? t("Edit product") : t("List a product")} description={edit ? undefined : t("Share an idea, show what you are building, or launch a product.")}>
       {edit && <Back href="/profile">{t("Back to profile")}</Back>}
-      {session.error ? <Status error>{t("Could not load your account. Refresh the page.")}</Status> : session.data === undefined ? <Status>{t("Checking your account…")}</Status> : session.data === null ? (
-        <div className={styles.actions}>
-          <Link href={`/login?next=${encodeURIComponent(destination)}`} className="button primary">{t("Sign in")}</Link>
-          <Link href={`/register?next=${encodeURIComponent(destination)}`} className="button">{t("Sign up")}</Link>
-        </div>
-      ) : edit ? <EditProject slug={edit} maker={session.data} /> : <ProjectFields shared={shared} currentHandle={session.data.handle} />}
+      {session.error ? <Status error>{t("Could not load your account. Refresh the page.")}</Status> : session.data === undefined || session.data === null ? <Status>{t("Checking your account…")}</Status> : edit ? <EditProject slug={edit} maker={session.data} /> : <ProjectFields shared={shared} currentHandle={session.data.handle} />}
     </Page>
   );
 }
