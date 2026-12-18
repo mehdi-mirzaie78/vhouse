@@ -79,7 +79,9 @@
 .editor :global(.milkdown .milkdown-code-block:focus-within .tools button) { opacity: 1; }
 .editor :global(.milkdown .ProseMirror) {
   min-inline-size: 0;
-  min-block-size: 18rem;
+  block-size: clamp(18rem, 60svh, 40rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   padding-block: clamp(16px, 3vw, 36px);
   padding-inline: max(5rem, 50% - 24rem);
   text-align: start;

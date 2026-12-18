@@ -19,6 +19,38 @@ async function open(page: Page, body = source, locale = "/en") {
   return editor;
 }
 
+test("long drafts scroll inside the body without moving the page", async ({ page }) => {
+  const editor = await open(page, Array(40).fill(persian).join("\n\n"), "");
+  await editor.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const height = await editor.evaluate(el => el.clientHeight);
+  expect(height).toBeLessThan(page.viewportSize()!.height);
+  const pageTop = await page.evaluate(() => scrollY);
+  await editor.hover();
+  await page.mouse.wheel(0, 350);
+  await expect.poll(() => editor.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await editor.focus();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText(english);
+  await expect(editor.locator("p").last()).toBeInViewport();
+  expect(await editor.evaluate(el => el.clientHeight)).toBe(height);
+  expect(await page.evaluate(() => scrollY)).toBe(pageTop);
+});
+
+test("scrolling under a stationary pointer moves the add button to the visible block", async ({ page }) => {
+  const editor = await open(page, Array(20).fill([persian, english]).flat().join("\n\n"), "");
+  await editor.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const first = editor.locator("p").first();
+  await first.hover();
+  const add = page.locator(".milkdown-block-handle[data-show=true] .add");
+  const { left, right, height } = await first.evaluate(el => el.getBoundingClientRect().toJSON());
+  await expect.poll(() => add.evaluate(el => el.getBoundingClientRect().left)).toBeGreaterThan(right);
+  await page.mouse.wheel(0, height);
+  await expect.poll(() => add.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(left);
+  await add.click();
+  await expect(editor.locator("p").nth(2)).toBeEmpty();
+});
+
 test("saved bilingual drafts show one marker per item and keep idle tools out of the text", async ({ page }) => {
   const editor = await open(page, source + "\n\n| Product | Price |\n| --- | --- |\n| ویژه | 123 |", "");
   await expect(page.locator(".milkdown-toolbar")).toBeHidden();

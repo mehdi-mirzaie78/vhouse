@@ -7,6 +7,7 @@ import {
   editorStateOptionsCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, serializerCtx,
 } from "@milkdown/kit/core";
 import { hardbreakSchema, inlineCodeAttr, remarkPreserveEmptyLinePlugin } from "@milkdown/kit/preset/commonmark";
+import { blockServiceInstance } from "@milkdown/kit/plugin/block";
 import { Plugin, Selection } from "@milkdown/kit/prose/state";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import type { Node } from "@milkdown/kit/prose/model";
@@ -232,6 +233,11 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
         },
         handleDOMEvents: {
           ...previous.handleDOMEvents,
+          scroll(view, event) {
+            // Crepe watches scroll ancestors, but here the editable element itself scrolls.
+            ctx.get(blockServiceInstance.key).relocate();
+            return previous.handleDOMEvents?.scroll?.(view, event) ?? false;
+          },
           drop(view, event) {
             if (view.dragging || event.dataTransfer?.files.length) return false;
             event.preventDefault();
