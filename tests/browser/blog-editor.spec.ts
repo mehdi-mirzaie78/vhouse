@@ -47,6 +47,20 @@ test("visual editor preserves untouched source and serializes edits immediately"
   await expect(body).toHaveValue(/end/);
 });
 
+test("Backspace removes typed text from saved Persian and English headings", async ({ page }) => {
+  await page.goto("/dashboard/blogs/sample/edit");
+  for (const [tag, original, added] of [["h2", "عنوان", "جدید"], ["h3", "Details", "more"]]) {
+    const heading = page.locator(`.ProseMirror ${tag}`);
+    await heading.click({ timeout: 15000 });
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(added);
+    await expect(heading).toHaveText(original + added);
+    for (const _ of added) await page.keyboard.press("Backspace");
+    await expect(heading).toHaveText(original);
+  }
+  await expect(page.locator('[name="body"]')).toHaveValue(source);
+});
+
 test("paste and drop never import rich HTML or load resources", async ({ page }) => {
   const requests: string[] = [];
   await page.route("https://example.invalid/**", route => {

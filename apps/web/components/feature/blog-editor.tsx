@@ -131,6 +131,9 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
       preserveSource: true,
       features: { [Crepe.Feature.Latex]: false },
       featureConfigs: {
+        // The virtual cursor inserts a sibling before the first block, confusing
+        // ProseMirror's RTL boundary check when deleting text in that block.
+        [Crepe.Feature.Cursor]: { virtual: false },
         [Crepe.Feature.ImageBlock]: {
           inlineConfirmButton: t("Apply image"),
           inlineUploadButton: t("Upload image"),
