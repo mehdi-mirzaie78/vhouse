@@ -6,7 +6,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import {
   editorStateOptionsCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, serializerCtx,
 } from "@milkdown/kit/core";
-import { hardbreakSchema, inlineCodeAttr, remarkPreserveEmptyLinePlugin } from "@milkdown/kit/preset/commonmark";
+import { hardbreakSchema, inlineCodeAttr, paragraphSchema, remarkPreserveEmptyLinePlugin } from "@milkdown/kit/preset/commonmark";
 import { blockServiceInstance } from "@milkdown/kit/plugin/block";
 import { Plugin, Selection } from "@milkdown/kit/prose/state";
 import { closeHistory } from "@milkdown/kit/prose/history";
@@ -223,6 +223,22 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
 
     crepe.editor.config(ctx => {
       ctx.set(inlineCodeAttr.key, () => ({ dir: "ltr" }));
+      ctx.update(paragraphSchema.key, previous => ctx => {
+        const paragraph = previous(ctx);
+        return {
+          ...paragraph,
+          toMarkdown: {
+            ...paragraph.toMarkdown,
+            runner(state, node) {
+              paragraph.toMarkdown.runner(state, node);
+              // Milkdown omits children for blank lines and lone trailing breaks.
+              // GFM expects an array even when a task has no label yet.
+              const serialized = state.top()?.children?.at(-1);
+              if (serialized?.type === "paragraph") serialized.children ??= [];
+            },
+          },
+        };
+      });
       ctx.update(hardbreakSchema.key, previous => ctx => ({
         ...previous(ctx), linebreakReplacement: true, toDOM: () => ["br"],
       }));

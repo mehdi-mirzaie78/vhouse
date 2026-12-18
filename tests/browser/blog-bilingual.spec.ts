@@ -74,6 +74,50 @@ for (const [dir, first, second] of [["rtl", persian, english], ["ltr", english, 
   });
 }
 
+test("a task list added from the Persian menu stays editable between paragraphs", async ({ page }) => {
+  const editor = await open(page, [persian, english].join("\n\n"), "");
+  await editor.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await editor.locator("p").first().hover();
+  await page.locator(".milkdown-block-handle[data-show=true] .add").click();
+  const menu = page.locator(".milkdown-slash-menu");
+  await menu.getByText("فهرست کارها", { exact: true }).click();
+  await expect(editor.locator(".label.unchecked")).toBeVisible();
+  const body = page.locator('[name="body"]');
+  await expect(body).toHaveValue(/\[ \]/);
+  await expect(body).not.toHaveValue(/<br/i);
+  await page.keyboard.insertText("آزمایش دوباره");
+  await editor.locator(".label.unchecked").click();
+  await expect(editor.locator(".label.checked")).toBeVisible();
+  await expect(body).toHaveValue(/\[x\] آزمایش دوباره/);
+  await expect(editor.locator("p")).toHaveText([persian, "آزمایش دوباره", english]);
+});
+
+test("task lists from the slash menu keep checked and unchecked items after saving", async ({ page }) => {
+  await expect(await page.request.post("/api/auth/login", {
+    data: { email: "maker@vhouse.local", password: "VHouse-demo-2026" },
+  })).toBeOK();
+  await page.goto("/en/dashboard/blogs/new");
+  await page.getByLabel("Title", { exact: true }).fill("Task list draft");
+  await page.getByLabel("Summary", { exact: true }).fill(english);
+  const editor = page.locator(".ProseMirror");
+  await editor.focus();
+  await page.keyboard.insertText("/");
+  await page.locator(".milkdown-slash-menu").getByText("Task list", { exact: true }).click();
+  await page.keyboard.insertText("First task");
+  await page.keyboard.press("Enter");
+  await expect(editor.locator(".label.unchecked")).toHaveCount(2);
+  await page.keyboard.press("Shift+Enter");
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("کار دوم");
+  await editor.locator(".label.unchecked").first().click();
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await page.reload();
+  await expect(editor.locator("li").filter({ has: page.locator(".label.checked") })).toHaveText("First task");
+  await expect(editor.locator("li").filter({ has: page.locator(".label.unchecked") })).toHaveText("کار دوم");
+});
+
 test("the Persian block menu fits above or below the caret on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   const editor = await open(page, [persian, english, persian].join("\n\n"), "");
