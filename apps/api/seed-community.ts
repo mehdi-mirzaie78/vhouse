@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { Database } from './src/database';
+import type { Prisma } from './src/generated/prisma/client';
 import { hashPassword } from './src/identity';
 const db = new Database();
 async function main() {
@@ -35,7 +36,7 @@ async function main() {
  {slug:'v0',name:'v0',tagline:'طراحی و تولید رابط کاربری React و Tailwind از متن',description:'ابزار تولید قطعه‌های رابط کاربری از توصیف متنی یا تصویر، با کد آمادهٔ پروژه‌های Next.js. نمونهٔ محلی.',category:'app_builder',tags:['web'],pricing:'freemium',website:'https://v0.dev',catalogId:''},
  {slug:'aider',name:'Aider',tagline:'همکار کد خط فرمان که هر تغییر را در گیت ثبت می‌کند',description:'ابزار متن‌باز در ترمینال که فایل‌های مخزن را می‌خواند، تغییر پیشنهاد می‌دهد و هر تغییر را با پیام کامیت ثبت می‌کند. نمونهٔ محلی.',category:'cli',tags:['open_source','multiple_models'],pricing:'open_source',website:'https://aider.chat',catalogId:''},
  {slug:'cline',name:'Cline',tagline:'عامل برنامه‌نویسی متن‌باز داخل VS Code که پیش از هر اقدام تأیید می‌گیرد',description:'افزونهٔ متن‌باز برای VS Code که کار را گام‌به‌گام انجام می‌دهد و پیش از خواندن فایل، اجرای دستور یا ویرایش، از شما تأیید می‌گیرد. نمونهٔ محلی.',category:'ide_plugin',tags:['open_source','multiple_models'],pricing:'open_source',website:'https://cline.bot',catalogId:'harness/cline'},
- ];
+ ] satisfies Omit<Prisma.ToolUncheckedCreateInput, 'submitterId'>[];
  for (const tool of toolSamples) await db.tool.upsert({where:{slug:tool.slug},update:{},create:{...tool,catalogId:tool.catalogId||null,status:'approved',submitterId:member.id}});
  for (const [slug,userId] of [['cursor',editor.id],['cursor',member.id],['claude-code',member.id],['cline',member.id],['lovable',editor.id]] as const) {
    const { id: toolId } = await db.tool.findUniqueOrThrow({where:{slug},select:{id:true}});
