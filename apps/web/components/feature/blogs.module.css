@@ -29,58 +29,59 @@
 .card a:hover { color: var(--lime); }
 .feedback { padding-inline-start: 14px; border-inline-start: 3px solid var(--violet); }
 .feedback p, .source { white-space: pre-wrap; line-height: 1.85; }
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 6px;
+.editor :global(.milkdown) {
+  --crepe-color-background: var(--surface);
+  --crepe-color-on-background: var(--ink);
+  --crepe-color-surface: var(--control-surface);
+  --crepe-color-surface-low: var(--control-hover);
+  --crepe-color-on-surface: var(--ink);
+  --crepe-color-on-surface-variant: var(--muted);
+  --crepe-color-outline: var(--line);
+  --crepe-color-primary: var(--violet);
+  --crepe-color-secondary: var(--control-hover);
+  --crepe-color-on-secondary: var(--ink);
+  --crepe-color-inverse: var(--ink);
+  --crepe-color-on-inverse: var(--surface);
+  --crepe-color-inline-code: var(--lime);
+  --crepe-color-error: #c73535;
+  --crepe-color-hover: var(--control-hover);
+  --crepe-color-selected: color-mix(in srgb, var(--violet) 18%, transparent);
+  --crepe-color-inline-area: var(--control-surface);
+  --crepe-font-default: inherit;
+  --crepe-font-title: inherit;
+  --crepe-font-code: ui-monospace, SFMono-Regular, Consolas, monospace;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   border: 1px solid var(--line);
-  border-block-end: 0;
-  border-radius: 10px 10px 0 0;
-  background: var(--control-surface);
-}
-.toolbar button {
-  display: grid;
-  place-items: center;
-  inline-size: 38px;
-  block-size: 38px;
+  border-radius: 10px;
+  background: var(--surface);
   color: var(--ink);
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
 }
-.toolbar button:disabled { color: var(--muted); opacity: .55; cursor: default; }
-.toolbar button:enabled:hover { background: var(--control-hover); }
-.toolbar button[aria-pressed="true"] {
-  color: var(--lime);
-  background: color-mix(in srgb, var(--lime) 14%, transparent);
-  opacity: 1;
+.editor :global(.milkdown [data-type="bullet_list"]),
+.editor :global(.milkdown [data-type="ordered_list"]) { padding-inline: 2em; }
+.editor :global(.milkdown blockquote) {
+  margin-inline: 0;
+  border-inline-start: 3px solid var(--violet);
+  padding-inline-start: 1em;
 }
-.toolbar button:focus-visible, .linkDialog :focus-visible { outline: 2px solid var(--violet); }
-.linkDialog {
-  inline-size: min(28rem, 90vw);
-  color: var(--ink);
-  background: transparent;
-  margin: auto;
-  border: 0;
-  padding: 0;
+.editor :global(.milkdown pre), .editor :global(.milkdown code) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  border-radius: 4px;
 }
-.linkDialog::backdrop { background: #0009; }
-.linkDialog input { unicode-bidi: isolate; }
+.editor :global(.milkdown pre) { overflow-x: auto; }
+.editor :global(.milkdown a) { text-decoration: underline; }
+.editor :global(.milkdown :focus-visible) { outline-color: var(--violet); }
 .editor :global(.ProseMirror) {
   min-block-size: 18rem;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 0 0 10px 10px;
+  padding: clamp(12px, 3vw, 20px);
   text-align: start;
   line-height: 1.85;
   overflow-wrap: anywhere;
 }
 .editor :global(.ProseMirror):focus { outline: 2px solid var(--violet); }
 .editor :global(.ProseMirror) > * + * { margin-block-start: .75em; }
-.editor :is(ul, ol) { padding-inline: 2em; }
-.editor blockquote { margin-inline: 0; border-inline-start: 3px solid var(--violet); padding-inline-start: 1em; }
-.editor :is(pre, code) { direction: ltr; unicode-bidi: isolate; background: var(--control-hover); border-radius: 4px; }
-.editor pre { overflow-x: auto; padding: 12px; }
-.editor a { text-decoration: underline; }
+.editor :global(.milkdown table) { inline-size: max-content; max-inline-size: 100%; }
+.editor :global(.milkdown .ProseMirror) { min-inline-size: 0; }
+.editor :global(.milkdown .ProseMirror > *) { max-inline-size: 100%; }
+.editor :global(.milkdown .ProseMirror pre) { padding: 12px; }

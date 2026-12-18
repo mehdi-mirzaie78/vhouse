@@ -54,6 +54,26 @@ test('plain lines, escaped punctuation, code and mixed scripts remain readable',
   assert.equal(html.match(/<button /g)?.length, 1);
 });
 
+test('Crepe default formatting renders as safe GFM except mathematical formulas', () => {
+  const body = [
+    '# Main heading',
+    '###### Small heading',
+    '~~Removed~~ and **kept**.',
+    '| Persian | English |\n| --- | --- |\n| سلام | Hello |',
+    '- [x] تمام شد\n- [ ] Next',
+    '---',
+  ].join('\n\n');
+  assert.ok(validBlogMarkdown(body));
+  const html = render(body);
+  assert.match(html, /<h1 dir="ltr">Main heading<\/h1>/);
+  assert.match(html, /<h6 dir="ltr">Small heading<\/h6>/);
+  assert.match(html, /<del>Removed<\/del>/);
+  assert.match(html, /<table[^>]*>/);
+  assert.match(html, /<td dir="rtl"[^>]*>سلام<\/td>/);
+  assert.match(html, /<input[^>]*disabled/);
+  assert.match(html, /<hr\/>/);
+});
+
 test('only known fence languages load and Shiki preserves the literal source in both themes', async () => {
   assert.equal(codeLanguage('JS'), 'javascript');
   assert.equal(codeLanguage('ts'), 'typescript');
@@ -74,7 +94,7 @@ test('only known fence languages load and Shiki preserves the literal source in 
 test('unsafe and unsupported sources fail validation and legacy rows render as escaped text', () => {
   for (const body of [
     '<script>example</script>', '<iframe></iframe>', '<b onclick="example">Bold</b>',
-    '![remote](https://example.org/image)', '# Reserved title', '----',
+    '![remote](https://example.org/image)', '----',
     '[x](javascript:example)', '[x](javascript&#58;example)', '[x](//example.org)',
     '[x](https://user:pass@example.org)', '[x](https://example.org/&#9;example)',
     '[x][id]\n\n[id]: data:text/plain,example', 'Safe text\n\n[unused]: file:///example',

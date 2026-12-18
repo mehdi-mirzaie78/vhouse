@@ -69,7 +69,7 @@ test("paste and drop never import rich HTML or load resources", async ({ page })
   expect(requests).toEqual([]);
 });
 
-test("title-only saves preserve CRLF and unsupported headings remain literal", async ({ page }) => {
+test("title-only saves preserve CRLF and Crepe recognizes both H1 and H2", async ({ page }) => {
   await page.route("**/api/me/blogs/sample", route => route.fulfill({ json: {
     id: "sample", revision: 3, title: "Example", status: "draft", updatedAt: "2026-12-17",
     body: "first\r\nsecond",
@@ -85,7 +85,7 @@ test("title-only saves preserve CRLF and unsupported headings remain literal", a
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Enter");
   await page.keyboard.type("# title");
-  await expect(editor).toContainText("# title");
+  await expect(editor.locator("h1")).toHaveText("title");
   await page.keyboard.press("Enter");
   await page.keyboard.type("## Heading");
   await expect(editor.locator("h2")).toHaveText("Heading");

@@ -48,13 +48,32 @@ describe("BlogMarkdownPreview", () => {
     expect(inlineCode?.getAttribute("dir")).toBe("ltr");
   });
 
-  it("falls back to escaped literal text for raw HTML, images and unsafe link schemes", () => {
+  it("renders Crepe default Markdown formats", () => {
+    const source = [
+      "# Main heading",
+      "###### Small heading",
+      "~~Removed~~ and **kept**.",
+      "| Persian | English |\n| --- | --- |\n| سلام | Hello |",
+      "- [x] تمام شد\n- [ ] Next",
+    ].join("\n\n");
+
+    const html = renderToStaticMarkup(<BlogMarkdownPreview body={source} />);
+    const container = document.createElement("div");
+    container.innerHTML = html;
+
+    expect(container.querySelector("h1")?.textContent).toBe("Main heading");
+    expect(container.querySelector("h6")?.textContent).toBe("Small heading");
+    expect(container.querySelector("del")?.textContent).toBe("Removed");
+    expect(container.querySelector("table td")?.textContent).toBe("سلام");
+    expect(container.querySelector("input[type=checkbox]")?.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("falls back to escaped literal text for raw HTML, remote images and unsafe link schemes", () => {
     const unsafeFixtures = [
       "<script>alert(1)</script>",
       "## Title\n\n[Click](javascript:alert(1))",
       "![alt](https://example.org/img.png)",
       "[creds](https://user:pass@example.org/)",
-      "# Disallowed H1 heading",
     ];
 
     for (const source of unsafeFixtures) {

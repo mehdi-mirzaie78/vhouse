@@ -1,14 +1,21 @@
 import type { Nodes, Root } from "mdast";
+import { isValidElement, type ReactNode } from "react";
 import Markdown from "react-markdown";
 import remarkBreaks from "remark-breaks";
+import remarkGfm from "remark-gfm";
 import { textDirection } from "../lib/textDirection";
 
 const ALLOWED_ELEMENTS = [
   "p",
+  "h1",
   "h2",
   "h3",
+  "h4",
+  "h5",
+  "h6",
   "strong",
   "em",
+  "del",
   "ol",
   "ul",
   "li",
@@ -16,7 +23,15 @@ const ALLOWED_ELEMENTS = [
   "pre",
   "code",
   "br",
+  "hr",
   "a",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "input",
 ];
 
 function safeUrl(value: string): string | undefined {
@@ -27,12 +42,25 @@ function safeUrl(value: string): string | undefined {
   } catch {
     return undefined;
   }
-  return undefined;
+}
+
+function proseText(children: ReactNode): string {
+  if (typeof children === "string" || typeof children === "number") return String(children);
+  if (Array.isArray(children)) return children.map(proseText).join("");
+  if (isValidElement<{ children?: ReactNode }>(children)) {
+    if (children.type === "code") return "";
+    return proseText(children.props.children);
+  }
+  return "";
 }
 
 function prepareArticle() {
   return (tree: Root, file: { value: unknown }) => {
     let readable = false;
+    const definitions = new Map<string, string>();
+    for (const node of tree.children) {
+      if (node.type === "definition") definitions.set(node.identifier, node.url);
+    }
 
     // Count link labels as prose and keep code out of surrounding block direction.
     function prepareBlock(node: Nodes, depth = 0): string | undefined {
@@ -44,23 +72,32 @@ function prepareArticle() {
           if (node.value.trim()) readable = true;
           return node.type === "text" ? node.value : "";
         case "break":
+        case "thematicBreak":
           return "";
         case "definition":
           return safeUrl(node.url) ? "" : undefined;
         case "link":
           if (!safeUrl(node.url)) return undefined;
           break;
+        case "linkReference": {
+          const url = definitions.get(node.identifier);
+          if (!url || !safeUrl(url)) return undefined;
+          break;
+        }
         case "heading":
-          if (node.depth !== 2 && node.depth !== 3) return undefined;
+          if (node.depth < 1 || node.depth > 6) return undefined;
           break;
         case "root":
         case "paragraph":
         case "list":
         case "listItem":
         case "blockquote":
-        case "linkReference":
         case "emphasis":
         case "strong":
+        case "delete":
+        case "table":
+        case "tableRow":
+        case "tableCell":
           break;
         default:
           return undefined;
@@ -72,7 +109,7 @@ function prepareArticle() {
         if (text === undefined) return undefined;
         prose += text;
       }
-      if (["paragraph", "heading", "list", "listItem", "blockquote"].includes(node.type)) {
+      if (["paragraph", "heading", "list", "listItem", "blockquote", "tableCell"].includes(node.type)) {
         node.data = { hProperties: { dir: textDirection(prose) ?? "auto" } };
       }
       return prose;
@@ -93,8 +130,8 @@ export function BlogMarkdownPreview({ body }: { body: string }) {
       <Markdown
         skipHtml
         allowedElements={ALLOWED_ELEMENTS}
-        remarkPlugins={[prepareArticle]}
-        urlTransform={(value) => safeUrl(value) ?? ""}
+        remarkPlugins={[remarkGfm, prepareArticle]}
+        urlTransform={value => safeUrl(value) ?? ""}
         components={{
           a: ({ children, href, title }) =>
             href ? (
@@ -110,6 +147,10 @@ export function BlogMarkdownPreview({ body }: { body: string }) {
             </pre>
           ),
           code: ({ children }) => <code dir="ltr">{children}</code>,
+          table: ({ children }) => <div className="vh-blog-table-scroll"><table>{children}</table></div>,
+          th: ({ children }) => <th dir={textDirection(proseText(children)) ?? "auto"}>{children}</th>,
+          td: ({ children }) => <td dir={textDirection(proseText(children)) ?? "auto"}>{children}</td>,
+          input: ({ node: _node, ...props }) => <input {...props} disabled />,
         }}
       >
         {body}
