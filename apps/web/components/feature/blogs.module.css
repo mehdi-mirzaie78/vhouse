@@ -78,7 +78,8 @@
 .editor :global(.milkdown pre) { overflow-x: auto; }
 .editor :global(.milkdown a) { text-decoration: underline; }
 .editor :global(.milkdown :focus-visible) { outline-color: var(--violet); }
-.editor :global(.ProseMirror) {
+.editor :global(.milkdown .ProseMirror) {
+  min-inline-size: 0;
   min-block-size: 18rem;
   padding: clamp(12px, 3vw, 20px);
   text-align: start;
@@ -88,7 +89,19 @@
 .editor :global(.ProseMirror):focus { outline: 2px solid var(--violet); }
 .editor :global(.ProseMirror) > * + * { margin-block-start: .75em; }
 .editor :global(.milkdown table) { inline-size: max-content; max-inline-size: 100%; }
-.editor :global(.milkdown .ProseMirror) { min-inline-size: 0; }
+.editor :global(.milkdown .link-preview),
+.editor :global(.milkdown .link-edit) {
+  max-inline-size: calc(100vw - 24px);
+}
+.editor :global(.milkdown .link-display),
+.editor :global(.milkdown .input-area) {
+  min-inline-size: 0;
+  direction: ltr;
+}
+.editor :global(.milkdown .button),
+.editor :global(.milkdown input) { min-block-size: 0; }
+/* Crepe parks unused table handles at -999px, extending RTL pages. */
+.editor :global(.milkdown-table-block .cell-handle[data-show="false"]) { display: none; }
 .editor :global(.milkdown .ProseMirror > *) { max-inline-size: 100%; }
 .editor :global(.milkdown .ProseMirror pre) { padding: 12px; }
 .editor :global(.milkdown .ProseMirror img) { max-inline-size: 100%; block-size: auto; }

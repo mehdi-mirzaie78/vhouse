@@ -18,7 +18,7 @@ import {
 import { blogDirection } from "../../lib/blog-direction";
 import { useTranslator } from "../ui/locale-provider";
 import styles from "./blogs.module.css";
-import "@milkdown/kit/prose/view/style/prosemirror.css";
+import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/classic.css";
 
 function allowedDocument(doc: Node) {

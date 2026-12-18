@@ -19,6 +19,24 @@ async function open(page: Page, body = source, locale = "/en") {
   return editor;
 }
 
+test("saved bilingual drafts show one marker per item and keep idle tools out of the text", async ({ page }) => {
+  const editor = await open(page, source + "\n\n| Product | Price |\n| --- | --- |\n| ویژه | 123 |", "");
+  await expect(page.locator(".milkdown-toolbar")).toBeHidden();
+  await expect(page.locator(".milkdown-link-edit")).toBeHidden();
+  await expect(page.locator(".milkdown-block-handle")).toHaveCSS("position", "absolute");
+  await expect(editor.getByRole("table")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+  const code = editor.locator(".milkdown-code-block");
+  await code.scrollIntoViewIfNeeded();
+  await expect(code.locator(".tools")).toHaveCSS("display", "flex");
+  const items = editor.locator("li");
+  await expect(items).toHaveCount(4);
+  for (const item of await items.all()) {
+    await expect(item).toHaveCSS("display", "flex");
+    await expect(item.locator(".label-wrapper")).toBeVisible();
+  }
+});
+
 test("Crepe exposes its default tools except math", async ({ page }) => {
   const editor = await open(page, "Start");
   await editor.click();
@@ -34,6 +52,7 @@ test("Crepe exposes its default tools except math", async ({ page }) => {
   await expect(menu.getByText("Image", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
   await editor.click();
   await page.keyboard.press("Control+a");
   await page.keyboard.insertText("Start");
