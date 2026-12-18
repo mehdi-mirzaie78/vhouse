@@ -551,15 +551,18 @@ test("SQLite/PostgreSQL Prisma schemas and PostgreSQL migration stay in parity",
     stdio: "pipe",
   });
 
-  const [sqliteSchema, pgSchema, migrationSql] = await Promise.all([
+  const [sqliteSchema, pgSchema, migrationSql, imageMigrationSql] = await Promise.all([
     readFile(join(apiRoot, "prisma", "schema.prisma"), "utf8"),
     readFile(join(apiRoot, "prisma", "schema.postgresql.prisma"), "utf8"),
     readFile(join(apiRoot, "prisma", "migrations", "20261216000000_blog_submissions", "migration.sql"), "utf8"),
+    readFile(join(apiRoot, "prisma", "migrations", "20261218000000_blog_images", "migration.sql"), "utf8"),
   ]);
 
   // Full Article and BlogSubmission model blocks must match verbatim across SQLite and PostgreSQL.
   assert.equal(extractModelBlock(sqliteSchema, "Article"), extractModelBlock(pgSchema, "Article"));
   assert.equal(extractModelBlock(sqliteSchema, "BlogSubmission"), extractModelBlock(pgSchema, "BlogSubmission"));
+  assert.equal(extractModelBlock(sqliteSchema, "BlogImage"), extractModelBlock(pgSchema, "BlogImage"));
+  assert.equal(extractModelBlock(sqliteSchema, "BlogImageReference"), extractModelBlock(pgSchema, "BlogImageReference"));
 
   for (const [label, schema] of [
     ["schema.prisma", sqliteSchema],
@@ -567,6 +570,8 @@ test("SQLite/PostgreSQL Prisma schemas and PostgreSQL migration stay in parity",
   ] as const) {
     assert.match(schema, /blogSubmissions\s+BlogSubmission\[\]\s+@relation\("BlogSubmissionAuthor"\)/, `${label}: User author relation`);
     assert.match(schema, /reviewedBlogSubmissions\s+BlogSubmission\[\]\s+@relation\("BlogSubmissionReviewer"\)/, `${label}: User reviewer relation`);
+    assert.match(schema, /blogImages\s+BlogImage\[\]/, `${label}: User image ownership relation`);
+    assert.match(schema, /imageReferences\s+BlogImageReference\[\]/, `${label}: content image reference relation`);
   }
 
   // Verify PostgreSQL migration SQL columns, defaults, backfill, indexes, and foreign-key actions.
@@ -606,4 +611,16 @@ test("SQLite/PostgreSQL Prisma schemas and PostgreSQL migration stay in parity",
   assert.match(migrationSql, /FOREIGN KEY \("authorId"\) REFERENCES "User"\("id"\) ON DELETE CASCADE ON UPDATE CASCADE/);
   assert.match(migrationSql, /FOREIGN KEY \("articleId"\) REFERENCES "Article"\("id"\) ON DELETE CASCADE ON UPDATE CASCADE/);
   assert.match(migrationSql, /FOREIGN KEY \("reviewerId"\) REFERENCES "User"\("id"\) ON DELETE SET NULL ON UPDATE CASCADE/);
+
+  assert.match(imageMigrationSql, /CREATE TABLE "BlogImage"/);
+  assert.match(imageMigrationSql, /"data" BYTEA NOT NULL/);
+  assert.match(imageMigrationSql, /"mimeType" TEXT NOT NULL DEFAULT 'image\/webp'/);
+  assert.match(imageMigrationSql, /CONSTRAINT "BlogImage_dimensions_check" CHECK \("width" > 0 AND "height" > 0\)/);
+  assert.match(imageMigrationSql, /CREATE TABLE "BlogImageReference"/);
+  assert.match(imageMigrationSql, /CONSTRAINT "BlogImageReference_target_check" CHECK/);
+  assert.match(imageMigrationSql, /CREATE UNIQUE INDEX "BlogImageReference_imageId_submissionId_revision_key"/);
+  assert.match(imageMigrationSql, /CREATE UNIQUE INDEX "BlogImageReference_imageId_articleId_contentVersion_key"/);
+  assert.match(imageMigrationSql, /FOREIGN KEY \("authorId"\) REFERENCES "User"\("id"\) ON DELETE CASCADE ON UPDATE CASCADE/);
+  assert.match(imageMigrationSql, /FOREIGN KEY \("submissionId"\) REFERENCES "BlogSubmission"\("id"\) ON DELETE CASCADE ON UPDATE CASCADE/);
+  assert.match(imageMigrationSql, /FOREIGN KEY \("articleId"\) REFERENCES "Article"\("id"\) ON DELETE CASCADE ON UPDATE CASCADE/);
 });
