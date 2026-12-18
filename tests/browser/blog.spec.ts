@@ -103,6 +103,26 @@ test("blog direction, line breaks and localized navigation at phone width", asyn
   }
 });
 
+test("public task lists align one read-only checkbox with each Persian or English label", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await publish({ slug: "task-list", body: "- [x] **بررسی شد**\n- [ ] **Check again**\n- Ordinary item" });
+  await page.goto("/blog/task-list");
+  const items = page.locator("main article li");
+  await expect(items.last()).toHaveCSS("list-style-type", "disc");
+  for (const [index, dir] of ["rtl", "ltr"].entries()) {
+    const item = items.nth(index);
+    const box = item.getByRole("checkbox");
+    await expect(box).toBeDisabled();
+    await expect(box).toBeChecked({ checked: index === 0 });
+    await expect(item).toHaveCSS("direction", dir);
+    await expect(item).toHaveCSS("list-style-type", "none");
+    const mark = (await box.boundingBox())!;
+    const label = (await item.locator("strong").boundingBox())!;
+    expect(Math.abs(mark.y + mark.height / 2 - label.y - label.height / 2)).toBeLessThan(4);
+    expect(dir === "rtl" ? mark.x - label.x - label.width : label.x - mark.x - mark.width).toBeGreaterThan(0);
+  }
+});
+
 test("blog code keeps its text, switches colors and copies only the selected block", async ({ page }) => {
   const source = 'const text = "<b>می‌نویسم</b>";\n\n  // مثال  ';
   const body = ["```js\n" + source + "\n```", "```unknown\nsecond\n```", "Inline `example`."].join("\n\n");

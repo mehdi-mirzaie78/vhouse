@@ -6,6 +6,45 @@
 .article h3 { font-size: 1.2rem; margin-block: 1.6em .6em; line-height: 1.5; }
 .article ul, .article ol { padding-inline-start: 1.6em; }
 .article li + li { margin-block-start: .35em; }
+.article :global(.task-list-item) {
+  position: relative;
+  list-style: none;
+  padding-inline-start: 1.5em;
+}
+.article input[type="checkbox"] {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc((1lh - 1em) / 2);
+  inline-size: 1em;
+  block-size: 1em;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  opacity: 1;
+  cursor: default;
+}
+@media (forced-colors: none) {
+  .article input[type="checkbox"] {
+    appearance: none;
+    border: 1.5px solid var(--muted);
+    border-radius: .25em;
+  }
+  .article input[type="checkbox"]:checked {
+    background: var(--lime);
+    border-color: var(--lime);
+  }
+  .article input[type="checkbox"]:checked::before {
+    content: "";
+    position: absolute;
+    left: 32%;
+    top: 10%;
+    width: 25%;
+    height: 50%;
+    border: solid var(--canvas);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+}
 .article a { color: var(--lime); text-decoration: underline; text-underline-offset: .2em; }
 .article blockquote { margin-inline: 0; padding-inline-start: 1em; border-inline-start: 3px solid var(--lime); }
 .article code { unicode-bidi: isolate; font: .9em/1.6 var(--mono); background: var(--surface); border-radius: 4px; padding: .1em .3em; }
