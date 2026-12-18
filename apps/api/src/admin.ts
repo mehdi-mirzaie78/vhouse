@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Inject,
   Injectable,
@@ -18,7 +19,7 @@ import {
 import type { Request } from "express";
 import { z } from "zod";
 import { Database, isConflict, makerSelect } from "./database";
-import { articleInput } from "./hub";
+import { articleInput, articlePatchInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
 import { PERMISSION_CATALOG, RbacService, normalizePermissions } from "./rbac";
 import { setupInput } from "./setups";
@@ -70,12 +71,6 @@ const adminProjectUpdateSchema = z
   })
   .refine((v) => Object.values(v).some((item) => item !== undefined), {
     error: "حداقل یک فیلد برای ویرایش پروژه ارسال کنید.",
-  });
-
-const adminArticlePatchSchema = articleInput
-  .partial()
-  .refine((v) => Object.values(v).some((item) => item !== undefined), {
-    error: "حداقل یک فیلد برای ویرایش مقاله ارسال کنید.",
   });
 
 const adminPostCreateSchema = z.object({
@@ -682,27 +677,35 @@ export class AdminService {
       });
       if (!linked) throw new BadRequestException("پروژه متصل‌شده پیدا نشد.");
     }
-    return this.db.$transaction(async (tx) => {
-      const previous = await tx.article.findUnique({ where: { slug: data.slug }, select: { published: true } });
-      const article = await tx.article.upsert({
-        where: { slug: data.slug },
-        create: { ...data, authorId },
-        update: data,
-        include: { author: { select: makerSelect } },
+    const create = { ...data, authorId };
+    const include = { author: { select: makerSelect } };
+    const access = await this.rbac.getUserAccess(authorId);
+    const canUpdate = this.rbac.hasPermission(access, "articles.update");
+    try {
+      return await this.db.$transaction(async (tx) => {
+        const where = { slug: data.slug };
+        const previous = canUpdate ? await tx.article.findUnique({ where, select: { published: true } }) : null;
+        // Create-only writers must never replace a slug, even in a race.
+        const article = canUpdate
+          ? await tx.article.upsert({ where, create, update: data, include })
+          : await tx.article.create({ data: create, include });
+        if (!previous?.published) await queuePublishedArticle(tx, article);
+        return article;
       });
-      if (!previous?.published) await queuePublishedArticle(tx, article);
-      return article;
-    });
+    } catch (error) {
+      if (!canUpdate && isConflict(error)) throw new ForbiddenException("مجوز لازم برای ویرایش مقاله موجود را ندارید.");
+      throw error;
+    }
   }
 
   async updateArticle(idOrSlug: string, rawInput: unknown) {
     const existing = await this.db.article.findFirst({
       where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
-      select: { id: true },
+      select: { id: true, kind: true, body: true },
     });
     if (!existing) throw new NotFoundException("مقاله مورد نظر پیدا نشد.");
 
-    const data = read(adminArticlePatchSchema, rawInput);
+    const data = read(articlePatchInput(existing), rawInput);
     if (data.projectSlug) {
       const linked = await this.db.project.findUnique({
         where: { slug: data.projectSlug },
@@ -715,7 +718,8 @@ export class AdminService {
       return await this.db.$transaction(async (tx) => {
         const previous = await tx.article.findUniqueOrThrow({ where: { id: existing.id }, select: { published: true } });
         const article = await tx.article.update({
-          where: { id: existing.id },
+          // Recheck the inputs used to validate a partial body or kind change.
+          where: data.body !== undefined || data.kind !== undefined ? existing : { id: existing.id },
           data,
           include: { author: { select: makerSelect } },
         });
@@ -723,6 +727,9 @@ export class AdminService {
         return article;
       });
     } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === "P2025") {
+        throw new ConflictException("مقاله تغییر کرده است. صفحه را تازه کنید.");
+      }
       if (isConflict(error)) throw new ConflictException("مقاله‌ای با این نشانی (slug) وجود دارد.");
       throw error;
     }
