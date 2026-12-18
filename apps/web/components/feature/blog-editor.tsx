@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { Milkdown, MilkdownProvider, useEditor } from "@milkdown/react";
 import { Crepe } from "@milkdown/crepe";
 import { setCodeMirrorTheme } from "@milkdown/crepe/feature/code-mirror";
@@ -11,7 +12,7 @@ import { blockServiceInstance } from "@milkdown/kit/plugin/block";
 import { Plugin, Selection } from "@milkdown/kit/prose/state";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import type { Node } from "@milkdown/kit/prose/model";
-import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
+import { Decoration, DecorationSet, type EditorView as ProseView } from "@milkdown/kit/prose/view";
 import { $prose, getMarkdown } from "@milkdown/kit/utils";
 import { parseBlogMarkdown, prepareBlog, safeBlogImageUrl, safeUrl } from "../../lib/blog-markdown";
 import {
@@ -38,8 +39,26 @@ function allowedDocument(doc: Node) {
   return allowed;
 }
 
+function moveBlock(view: ProseView, direction: -1 | 1) {
+  const { doc, selection, tr } = view.state;
+  const index = selection.$from.index(0);
+  const block = doc.maybeChild(index);
+  const adjacent = doc.maybeChild(index + direction);
+  if (!block || !adjacent || view.composing) return;
+  const start = selection.$from.depth ? selection.$from.before(1) : selection.from;
+  const end = start + block.nodeSize;
+  if (selection.to > end) return;
+
+  // Move the neighbor around the selection so ProseMirror maps the caret with its block.
+  if (direction < 0) tr.delete(start - adjacent.nodeSize, start).insert(end - adjacent.nodeSize, adjacent);
+  else tr.delete(end, end + adjacent.nodeSize).insert(start, adjacent);
+  view.dispatch(closeHistory(tr).scrollIntoView());
+  view.dispatch(closeHistory(view.state.tr));
+  view.focus();
+}
+
 function insertMarkdown(
-  view: import("@milkdown/kit/prose/view").EditorView,
+  view: ProseView,
   ctx: import("@milkdown/kit/ctx").Ctx,
   source: string,
   startingDoc: Node,
@@ -252,6 +271,11 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
           "aria-multiline": "true",
         },
         handleKeyDown(view, event) {
+          if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+              (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+            moveBlock(view, event.key === "ArrowUp" ? -1 : 1);
+            return true;
+          }
           if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "v") {
             plainPaste.current = true;
             setTimeout(() => { plainPaste.current = false; }, 0);
@@ -465,6 +489,19 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
   return <>
     <div className={styles.importer}>
       <button type="button" className="button" onClick={() => fileInput.current?.click()}>{t("Import Markdown file")}</button>
+      <div className={styles.blockMoves}>
+        {([-1, 1] as const).map(direction => {
+          const Icon = direction < 0 ? ArrowUp : ArrowDown;
+          const label = t(direction < 0 ? "Move block up" : "Move block down");
+          const shortcut = direction < 0 ? "Alt+ArrowUp" : "Alt+ArrowDown";
+          return <button key={direction} type="button" className="button" disabled={loading}
+            aria-label={label} aria-keyshortcuts={shortcut} title={label + " (" + shortcut + ")"}
+            onClick={() => {
+              const view = get()?.ctx.get(editorViewCtx);
+              if (view) moveBlock(view, direction);
+            }}><Icon aria-hidden size={18} /></button>;
+        })}
+      </div>
       <input ref={fileInput} type="file" accept=".md,text/markdown" aria-label={t("Import Markdown file")} hidden
         onChange={event => {
           const file = event.currentTarget.files?.[0];

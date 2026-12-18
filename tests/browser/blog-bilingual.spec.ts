@@ -19,6 +19,25 @@ async function open(page: Page, body = source, locale = "/en") {
   return editor;
 }
 
+test.describe("block order", () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 740 } });
+
+  test("keyboard and touch move the current block as a single undoable edit", async ({ page }) => {
+    const editor = await open(page, [persian, english, "## Heading"].join("\n\n"));
+    await editor.locator("p").nth(1).tap();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Alt+ArrowUp");
+    await expect(editor.locator("p").first()).toHaveText(english);
+    await page.keyboard.insertText("!");
+    await expect(editor.locator("p").first()).toHaveText(english + "!");
+    await page.getByRole("button", { name: "Move block down" }).tap();
+    await expect(editor.locator("p").first()).toHaveText(persian);
+    await page.keyboard.press("Control+z");
+    await expect(editor.locator("p").first()).toHaveText(english + "!");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+});
+
 test("long drafts scroll inside the body without moving the page", async ({ page }) => {
   const editor = await open(page, Array(40).fill(persian).join("\n\n"), "");
   await editor.evaluate(el => el.scrollIntoView({ block: "center" }));

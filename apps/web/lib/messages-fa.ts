@@ -48,6 +48,8 @@ export const persian: Readonly<Record<string, string>> = {
   "Choose a JPEG, PNG or WebP image smaller than 2.5 MB.": "یک تصویر JPEG، PNG یا WebP کوچک‌تر از ۲٫۵ مگابایت انتخاب کنید.",
   "Image upload failed. Try another file.": "بارگذاری تصویر ناموفق بود. فایل دیگری انتخاب کنید.",
   "Import Markdown file": "درون‌ریزی فایل مارک‌داون",
+  "Move block up": "انتقال بلوک به بالا",
+  "Move block down": "انتقال بلوک به پایین",
   "Markdown imported.": "مارک‌داون اضافه شد.",
   "Markdown includes unsupported formatting or images that need local copies.": "مارک‌داون قالب پشتیبانی‌نشده یا تصویری دارد که باید نسخهٔ محلی‌اش انتخاب شود.",
   "Choose a .md file.": "یک فایل با پسوند md انتخاب کنید.",
