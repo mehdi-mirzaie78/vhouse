@@ -3,11 +3,22 @@ import { test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { validBlogMarkdown } from '../apps/api/src/blog-markdown';
+import { blogImageIds } from '../apps/api/src/blog-image-references';
 import { ArticleMarkdown } from '../apps/web/components/hub/article-markdown';
 import { codeLanguage } from '../apps/web/components/hub/article-code';
 import { highlightCode } from '../apps/web/components/hub/code-highlight';
 
 const render = (body: string) => renderToStaticMarkup(<ArticleMarkdown body={body} />);
+
+test('the reader and API resolve the first definition of a blog image consistently', () => {
+  const body = '![shot][pic]\n\n[pic]: /api/blog-images/firstimage\n[pic]: https://example.org/other';
+  assert.ok(validBlogMarkdown(body));
+  assert.match(render(body), /<img [^>]*src="\/api\/blog-images\/firstimage"/);
+  const nested = '![shot][pic]\n\n> [pic]: /api/blog-images/firstimage\n\n[pic]: /api/blog-images/secondimage';
+  assert.deepEqual(blogImageIds(nested), ['firstimage']);
+  assert.match(render(nested), /<img [^>]*src="\/api\/blog-images\/firstimage"/);
+  assert.equal(validBlogMarkdown(nested.replace('/api/blog-images/firstimage', 'https://example.org/img')), false);
+});
 
 test('blog Markdown keeps each block in its own direction and renders references', () => {
   const body = [

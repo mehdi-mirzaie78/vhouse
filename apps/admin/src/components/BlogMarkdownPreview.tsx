@@ -32,6 +32,7 @@ const ALLOWED_ELEMENTS = [
   "th",
   "td",
   "input",
+  "img",
 ];
 
 function safeUrl(value: string): string | undefined {
@@ -44,6 +45,10 @@ function safeUrl(value: string): string | undefined {
   }
 }
 
+function safeBlogImageUrl(value: string): string | undefined {
+  return /^\/api\/blog-images\/[A-Za-z0-9_-]{8,64}$/.test(value) ? value : undefined;
+}
+
 function proseText(children: ReactNode): string {
   if (typeof children === "string" || typeof children === "number") return String(children);
   if (Array.isArray(children)) return children.map(proseText).join("");
@@ -54,13 +59,20 @@ function proseText(children: ReactNode): string {
   return "";
 }
 
+function markdownDefinitions(tree: Root) {
+  const definitions = new Map<string, string>();
+  function collect(node: Nodes) {
+    if (node.type === "definition" && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
+    if ("children" in node) node.children.forEach(collect);
+  }
+  collect(tree);
+  return definitions;
+}
+
 function prepareArticle() {
   return (tree: Root, file: { value: unknown }) => {
     let readable = false;
-    const definitions = new Map<string, string>();
-    for (const node of tree.children) {
-      if (node.type === "definition") definitions.set(node.identifier, node.url);
-    }
+    const definitions = markdownDefinitions(tree);
 
     // Count link labels as prose and keep code out of surrounding block direction.
     function prepareBlock(node: Nodes, depth = 0): string | undefined {
@@ -75,7 +87,7 @@ function prepareArticle() {
         case "thematicBreak":
           return "";
         case "definition":
-          return safeUrl(node.url) ? "" : undefined;
+          return safeUrl(node.url) || safeBlogImageUrl(node.url) ? "" : undefined;
         case "link":
           if (!safeUrl(node.url)) return undefined;
           break;
@@ -83,6 +95,16 @@ function prepareArticle() {
           const url = definitions.get(node.identifier);
           if (!url || !safeUrl(url)) return undefined;
           break;
+        }
+        case "image":
+          if (!safeBlogImageUrl(node.url)) return undefined;
+          if (node.alt?.trim()) readable = true;
+          return "";
+        case "imageReference": {
+          const url = definitions.get(node.identifier);
+          if (!url || !safeBlogImageUrl(url)) return undefined;
+          if (node.alt?.trim()) readable = true;
+          return "";
         }
         case "heading":
           if (node.depth < 1 || node.depth > 6) return undefined;
@@ -131,7 +153,9 @@ export function BlogMarkdownPreview({ body }: { body: string }) {
         skipHtml
         allowedElements={ALLOWED_ELEMENTS}
         remarkPlugins={[remarkGfm, prepareArticle]}
-        urlTransform={value => safeUrl(value) ?? ""}
+        urlTransform={(value, _key, node) => node.tagName === "img"
+          ? safeBlogImageUrl(value) ?? ""
+          : safeUrl(value) ?? ""}
         components={{
           a: ({ children, href, title }) =>
             href ? (
@@ -147,6 +171,9 @@ export function BlogMarkdownPreview({ body }: { body: string }) {
             </pre>
           ),
           code: ({ children }) => <code dir="ltr">{children}</code>,
+          img: ({ src, alt, title }) => src ? (
+            <img src={src} alt={alt ?? ""} title={title} loading="lazy" decoding="async" />
+          ) : null,
           table: ({ children }) => <div className="vh-blog-table-scroll"><table>{children}</table></div>,
           th: ({ children }) => <th dir={textDirection(proseText(children)) ?? "auto"}>{children}</th>,
           td: ({ children }) => <td dir={textDirection(proseText(children)) ?? "auto"}>{children}</td>,

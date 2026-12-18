@@ -230,6 +230,14 @@ body,
   text-decoration: underline;
 }
 
+.vh-blog-preview img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border-radius: 10px;
+  margin-block: 12px;
+}
+
 .vh-blog-table-scroll {
   max-inline-size: 100%;
   overflow-x: auto;

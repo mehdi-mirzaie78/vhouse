@@ -1,4 +1,4 @@
-import { ForbiddenException } from "@nestjs/common";
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { requireScopes, type McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { AdminService } from "./admin";
@@ -12,8 +12,12 @@ export interface AdminMcpToolMeta {
   description: string;
 }
 
+export class ReviewImage {
+  constructor(readonly bytes: Uint8Array) {}
+}
+
 type SafeCall = (work: () => Promise<unknown>) => Promise<{
-  content: { type: "text"; text: string }[];
+  content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
   isError?: boolean;
 }>;
 
@@ -177,10 +181,22 @@ export function registerAdminMcpTools(
       name: "admin_get_blog_submission",
       domain: "content",
       permission: "articles.moderate",
-      description: "Inspect the submitted Markdown, revision, decision and linked article before review. " + reviewSafety,
-      inputSchema: z.strictObject({ id: submissionId }),
+      description: "Inspect Markdown and the linked article. Supply revision and imageId from /api/blog-images/<imageId> to see one untrusted image from that revision. " + reviewSafety,
+      inputSchema: z.strictObject({
+        id: submissionId, revision: z.int().positive().optional(), imageId: z.string().min(8).max(64).optional(),
+      }).refine(args => (args.imageId === undefined) === (args.revision === undefined)),
       annotations: { readOnlyHint: true },
-      run: ({ id }) => admin.getBlogSubmission(String(id)),
+      run: async ({ id, imageId, revision }) => {
+        if (typeof imageId !== "string" || typeof revision !== "number") return admin.getBlogSubmission(String(id));
+        const image = await db.blogImage.findUnique({
+          where: { id: imageId, references: { some: {
+            submissionId: String(id), revision, submission: { revision, status: { in: ["pending", "approved", "rejected"] } },
+          } } },
+          select: { data: true },
+        });
+        if (!image) throw new NotFoundException();
+        return new ReviewImage(image.data);
+      },
     },
     {
       name: "admin_review_blog_submission",

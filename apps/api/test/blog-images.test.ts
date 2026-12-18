@@ -73,6 +73,101 @@ test("Private blog image uploads", { timeout: 120000 }, async t => {
     assert.deepEqual(results.map(result => result.status).sort(), [201, 429]);
   });
 
+  await t.test("image visibility follows submission moderation and the published content version", async () => {
+    const uploaded = await request(owner.cookie, path, "POST", { data: png.toString("base64") });
+    const { id, url } = await uploaded.json();
+    const body = `A blog with a local image.\n\n![Local copy](${url})`;
+    assert.equal((await request(other.cookie, "/me/blogs", "POST", { body })).status, 400);
+    assert.equal((await request(other.cookie, "/me/blogs", "POST", {
+      body: `![copy][ref]\n\n[ref]: ${url}\n[ref]: /api/blog-images/absentimage`,
+    })).status, 400);
+    const created = await request(owner.cookie, "/me/blogs", "POST", {
+      title: "Image review", summary: "Checking image review access", body,
+      proposedSlug: "image-review", projectSlug: "",
+    });
+    assert.equal(created.status, 201);
+    const draft = await created.json();
+    assert.deepEqual(await db.blogImageReference.findMany({
+      where: { submissionId: draft.id }, select: { imageId: true, revision: true },
+    }), [{ imageId: id, revision: 1 }]);
+    assert.equal((await request(other.cookie, `/blog-images/${id}`)).status, 404);
+
+    const reviewer = await register("image-reviewer");
+    const reader = await register("image-reader");
+    const moderatorRole = await db.role.create({ data: {
+      key: "image_moderator", name: "Image moderator", permissions: ["admin.access", "articles.moderate"],
+    } });
+    const readerRole = await db.role.create({ data: {
+      key: "image_reader", name: "Image reader", permissions: ["admin.access", "articles.read"],
+    } });
+    await db.userRole.createMany({ data: [
+      { userId: reviewer.id, roleId: moderatorRole.id },
+      { userId: reader.id, roleId: readerRole.id },
+    ] });
+
+    assert.equal((await request(reader.cookie, `/blog-images/${id}`)).status, 404);
+    assert.equal((await request(reviewer.cookie, `/blog-images/${id}`)).status, 404);
+    assert.equal((await request(owner.cookie, `/me/blogs/${draft.id}/submit`, "POST", { revision: 1 })).status, 200);
+    assert.equal((await request(reviewer.cookie, `/blog-images/${id}`)).status, 200);
+    await db.blogImageReference.updateMany({ where: { submissionId: draft.id }, data: { revision: 2 } });
+    assert.equal((await request(reviewer.cookie, `/blog-images/${id}`)).status, 404);
+    assert.equal((await request(reviewer.cookie, `/admin/blog-submissions/${draft.id}/review`, "POST", {
+      decision: "approve", revision: 1,
+    })).status, 409);
+    assert.equal((await request("", `/blog-images/${id}`)).status, 404);
+    await db.blogImageReference.updateMany({ where: { submissionId: draft.id }, data: { revision: 1 } });
+    assert.equal((await request(other.cookie, `/blog-images/${id}`)).status, 404);
+
+    const approved = await request(reviewer.cookie, `/admin/blog-submissions/${draft.id}/review`, "POST", {
+      decision: "approve", revision: 1,
+    });
+    assert.equal(approved.status, 200);
+    const article = await db.article.findUniqueOrThrow({ where: { slug: "image-review" } });
+    assert.equal(await db.blogImageReference.count({
+      where: { imageId: id, articleId: article.id, contentVersion: article.contentVersion },
+    }), 1);
+    assert.equal((await request("", `/blog-images/${id}`)).status, 200);
+    assert.equal((await request(other.cookie, `/blog-images/${id}`)).status, 200);
+    await db.article.update({ where: { id: article.id }, data: { premium: true } });
+    assert.equal((await request(other.cookie, `/blog-images/${id}`)).status, 404);
+    await db.subscription.create({ data: {
+      userId: other.id, status: "trial", expiresAt: new Date(Date.now() + 60_000),
+    } });
+    assert.equal((await request(other.cookie, `/blog-images/${id}`)).status, 200);
+    await db.subscription.update({ where: { userId: other.id }, data: { expiresAt: new Date(0) } });
+    assert.equal((await request(other.cookie, `/blog-images/${id}`)).status, 404);
+    assert.equal((await request(reader.cookie, `/blog-images/${id}`)).status, 200);
+    await db.article.update({ where: { id: article.id }, data: { premium: false, published: false } });
+    assert.equal((await request("", `/blog-images/${id}`)).status, 404);
+    await db.article.update({ where: { id: article.id }, data: { published: true } });
+
+    const next = await request(owner.cookie, "/me/blogs", "POST", { articleId: article.id, projectSlug: "" });
+    assert.equal(next.status, 201);
+    const nextDraft = await next.json();
+    const replacement = await (await request(owner.cookie, path, "POST", { data: png.toString("base64") })).json();
+    const replacementPath = `/blog-images/${replacement.id}`;
+    const saved = await request(owner.cookie, `/me/blogs/${nextDraft.id}`, "PATCH", {
+      revision: 1, body: `The revised article.\n\n![Replacement](${replacement.url})`,
+    });
+    assert.equal(saved.status, 200);
+    assert.equal((await request(owner.cookie, `/me/blogs/${nextDraft.id}/submit`, "POST", { revision: 2 })).status, 200);
+    assert.equal((await request("", `/blog-images/${id}`)).status, 200);
+    assert.equal((await request("", replacementPath)).status, 404);
+    assert.equal((await request(reviewer.cookie, replacementPath)).status, 200);
+    assert.equal((await request(owner.cookie, `/me/blogs/${nextDraft.id}/withdraw`, "POST", { revision: 2 })).status, 200);
+    assert.equal((await request(reviewer.cookie, replacementPath)).status, 404);
+    assert.equal((await request(owner.cookie, `/me/blogs/${nextDraft.id}/submit`, "POST", { revision: 3 })).status, 200);
+    assert.equal((await request(reviewer.cookie, `/admin/blog-submissions/${nextDraft.id}/review`, "POST", {
+      decision: "approve", revision: 3,
+    })).status, 200);
+    const revised = await db.article.findUniqueOrThrow({ where: { id: article.id } });
+    assert.equal(revised.contentVersion, 2);
+    assert.equal((await request("", replacementPath)).status, 200);
+    assert.equal(await db.blogImageReference.count({ where: { imageId: id, articleId: article.id } }), 0);
+    assert.equal((await request("", `/blog-images/${id}`)).status, 404);
+    assert.equal((await request(owner.cookie, `/blog-images/${id}`)).status, 200);
+  });
+
   await t.test("unreferenced uploads older than seven days are pruned", async () => {
     const orphan = await db.blogImage.create({ data: {
       authorId: owner.id, mimeType: "image/webp", data: Buffer.from("old"), width: 1, height: 1,

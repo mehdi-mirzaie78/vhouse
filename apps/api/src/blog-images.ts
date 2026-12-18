@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Auth } from './auth';
 import { Database } from './database';
 import { Prisma } from './generated/prisma/client';
+import { RbacService } from './rbac';
 import { read } from './validation';
 
 const maxUploadBytes = 2_500_000;
@@ -96,16 +97,46 @@ export class BlogImageReadController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Auth) private readonly auth: Auth,
+    @Inject(RbacService) private readonly rbac: RbacService,
   ) {}
 
   @Get(':id')
   async readImage(@Param('id') id: string, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const user = await this.auth.current(request);
-    if (!user) throw new NotFoundException();
-    const image = await this.db.blogImage.findUnique({
-      where: { id, authorId: user.id }, select: { data: true },
-    });
+    const image = /^[A-Za-z0-9_-]{8,64}$/.test(id) ? await this.db.blogImage.findUnique({
+      where: { id }, select: {
+        authorId: true,
+        data: true,
+        references: { select: {
+          contentVersion: true, revision: true,
+          article: { select: { kind: true, published: true, premium: true, contentVersion: true } },
+          submission: { select: { status: true, revision: true } },
+        } },
+      },
+    }) : null;
     if (!image) throw new NotFoundException();
+
+    let permitted = Boolean(user && image.authorId === user.id);
+    const access = user ? await this.rbac.getUserAccess(user.id, user.handle) : null;
+    const canReadAdmin = Boolean(access && this.rbac.hasPermission(access, 'articles.read'));
+    const canModerate = Boolean(access && this.rbac.hasPermission(access, 'articles.moderate'));
+    const currentArticles = image.references.flatMap(reference => {
+      const article = reference.article;
+      return article && article.kind === 'blog' && reference.contentVersion === article.contentVersion ? [article] : [];
+    });
+    const reviewedSubmission = image.references.some(({ submission, revision }) =>
+      submission && ['pending', 'approved', 'rejected'].includes(submission.status) && submission.revision === revision);
+    if (reviewedSubmission && canModerate) permitted = true;
+    if (currentArticles.some(article => article.published && !article.premium)) permitted = true;
+    if (currentArticles.some(article => !article.published) && canReadAdmin) permitted = true;
+    if (!permitted && currentArticles.some(article => article.published && article.premium)) {
+      if (canReadAdmin) permitted = true;
+      else if (user) {
+        const subscription = await this.db.subscription.findUnique({ where: { userId: user.id } });
+        permitted = Boolean(subscription && ['trial', 'active'].includes(subscription.status) && subscription.expiresAt > new Date());
+      }
+    }
+    if (!permitted) throw new NotFoundException();
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Content-Disposition', 'inline; filename="blog-image.webp"');

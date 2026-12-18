@@ -6,6 +6,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { Auth } from './auth';
 import { validBlogMarkdown } from './blog-markdown';
+import { replaceSubmissionImageReferences } from './blog-image-references';
 import { Database } from './database';
 import { Prisma } from './generated/prisma/client';
 import { read } from './validation';
@@ -73,9 +74,11 @@ async function updateRevision(
 ) {
   const saved = await tx.blogSubmission.updateMany({ where, data });
   if (!saved.count) throw new ConflictException('This draft changed. Reopen it before continuing.');
-  return tx.blogSubmission.findUniqueOrThrow({
+  const draft = await tx.blogSubmission.findUniqueOrThrow({
     where: { id: where.id, authorId: where.authorId }, select: detailSelect,
   });
+  await replaceSubmissionImageReferences(tx, draft.id, draft.revision, where.authorId, draft.body);
+  return draft;
 }
 
 async function copySource(tx: Transaction, authorId: string, source: { articleId: string } | { rejectedSubmissionId: string }) {
@@ -103,7 +106,9 @@ async function createDraft(tx: Transaction, authorId: string, input: z.infer<typ
   if (!('articleId' in input || 'rejectedSubmissionId' in input)) {
     // A proposed slug is never a lookup key for an existing article.
     await checkProject(tx, input.projectSlug);
-    return tx.blogSubmission.create({ data: { ...input, authorId }, select: detailSelect });
+    const draft = await tx.blogSubmission.create({ data: { ...input, authorId }, select: detailSelect });
+    await replaceSubmissionImageReferences(tx, draft.id, draft.revision, authorId, draft.body);
+    return draft;
   }
   const { articleId, baseVersion, ...fields } = await copySource(tx, authorId, input);
   if (articleId) {
@@ -129,9 +134,11 @@ async function createDraft(tx: Transaction, authorId: string, input: z.infer<typ
   // Check the original without reformatting its Markdown.
   read(draftFields, fields);
   await checkProject(tx, fields.projectSlug);
-  return tx.blogSubmission.create({
+  const draft = await tx.blogSubmission.create({
     data: { ...fields, authorId, articleId, baseVersion }, select: detailSelect,
   });
+  await replaceSubmissionImageReferences(tx, draft.id, draft.revision, authorId, draft.body);
+  return draft;
 }
 
 @Controller('me/blogs')

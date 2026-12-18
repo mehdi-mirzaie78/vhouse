@@ -10,6 +10,7 @@ test('blog Markdown accepts Crepe defaults except math and remote images', () =>
     '| Persian | English |\n| --- | --- |\n| سلام | Hello |',
     '- [x] تمام شد\n- [ ] Next',
     '---',
+    '![Local image](/api/blog-images/cblogimg1234567890123456)',
   ].join('\n\n');
 
   assert.equal(validBlogMarkdown(body), true);

@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import type { z } from 'zod';
 import { recordSelfApproval } from './blog-review';
+import { replaceArticleImageReferences } from './blog-image-references';
 import { Database, isConflict, makerSelect } from './database';
 import { Prisma, type Article } from './generated/prisma/client';
 import type { articleInput } from './hub';
@@ -106,6 +107,7 @@ export async function saveArticleBySlug(
             data: { ...data, ...await versionForSave(tx, previous, data, selfPublish) }, include,
           })
         : await tx.article.create({ data: { ...data, ...publication, authorId }, include });
+      await replaceArticleImageReferences(tx, article);
       if (selfPublish && article.contentVersion !== previous?.contentVersion) {
         await recordSelfApproval(tx, article, previous?.contentVersion ?? 0);
       }

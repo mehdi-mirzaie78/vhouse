@@ -161,6 +161,21 @@ test('Blog review over authenticated MCP', { timeout: 120000 }, async t => {
     }
   });
 
+  await t.test('inspect returns only the image bound to the requested review revision', async () => {
+    const data = Buffer.from("review image bytes");
+    const image = await db.blogImage.create({ data: { authorId: author.id, data, width: 1, height: 1 } });
+    const snapshot = await db.blogSubmission.create({ data: {
+      ...pending, body: `![Reviewed](/api/blog-images/${image.id})`,
+      imageReferences: { create: { revision, imageId: image.id } },
+    } });
+    const args = { id: snapshot.id, revision, imageId: image.id };
+    assert.deepEqual((await call(inspect, args)).content, [{ type: 'image', mimeType: 'image/webp', data: data.toString('base64') }]);
+    assert.ok((await call(inspect, { ...args, revision: revision - 1 })).isError);
+    assert.ok((await call(inspect, { ...args, id })).isError);
+    await db.blogSubmission.update({ where: { id: snapshot.id }, data: { status: 'draft' } });
+    assert.ok((await call(inspect, args)).isError);
+  });
+
   await t.test('removing any required grant hides tools and blocks calls on the connected client', async () => {
     const waiting = await db.blogSubmission.create({ data: pending });
     assert.equal((await result(inspect, { id: waiting.id })).status, 'pending');

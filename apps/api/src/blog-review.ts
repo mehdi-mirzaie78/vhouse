@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { validateSubmission } from './blog-drafts';
+import { replaceArticleImageReferences, replaceSubmissionImageReferences } from './blog-image-references';
 import type { Database } from './database';
 import { Prisma, type Article, type BlogSubmission } from './generated/prisma/client';
 import { queuePublishedArticle } from './integrations';
@@ -51,6 +52,7 @@ async function publish(tx: Transaction, draft: BlogSubmission, previous: Article
     : await tx.article.create({
         data: { ...data, authorId: draft.authorId, kind: 'blog', slug: await availableSlug(tx, draft), contentVersion: 1 },
       });
+  await replaceArticleImageReferences(tx, article, draft);
   if (!previous?.published) await queuePublishedArticle(tx, article);
   return article.id;
 }
@@ -103,8 +105,9 @@ export async function reviewBlogSubmission(db: Database, id: string, reviewerId:
 
 export async function recordSelfApproval(tx: Transaction, article: Article, baseVersion: number) {
   const decidedAt = new Date();
-  await tx.blogSubmission.create({ data: {
+  const snapshot = await tx.blogSubmission.create({ data: {
     ...contentOf(article), articleId: article.id, proposedSlug: article.slug, baseVersion,
     authorId: article.authorId, reviewerId: article.authorId, status: 'approved', submittedAt: decidedAt, decidedAt,
   } });
+  await replaceSubmissionImageReferences(tx, snapshot.id, snapshot.revision, snapshot.authorId, snapshot.body);
 }

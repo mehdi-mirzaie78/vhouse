@@ -6,6 +6,7 @@ import { textDirection } from './text-direction';
 
 const gfmExtensions = [gfm()];
 const gfmMdastExtensions = [gfmFromMarkdown()];
+const blogImagePath = /^\/api\/blog-images\/[A-Za-z0-9_-]{8,64}$/;
 
 export function safeUrl(value: string) {
   if (!/^https?:\/\//i.test(value) || /[\u0000-\u001f\u007f\\]/.test(value)) return undefined;
@@ -17,16 +18,27 @@ export function safeUrl(value: string) {
   }
 }
 
+export function safeBlogImageUrl(value: string) {
+  return blogImagePath.test(value) ? value : undefined;
+}
+
+export function markdownDefinitions(tree: Root) {
+  const definitions = new Map<string, string>();
+  function collect(node: Nodes) {
+    if (node.type === 'definition' && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
+    if ('children' in node) node.children.forEach(collect);
+  }
+  collect(tree);
+  return definitions;
+}
+
 export function parseBlogMarkdown(source: string): Root {
   return fromMarkdown(source, { extensions: gfmExtensions, mdastExtensions: gfmMdastExtensions });
 }
 
 export function prepareBlog(tree: Root) {
   let readable = false;
-  const definitions = new Map<string, string>();
-  for (const node of tree.children) {
-    if (node.type === 'definition') definitions.set(node.identifier, node.url);
-  }
+  const definitions = markdownDefinitions(tree);
 
   // Count link labels as prose. Keep code out of the surrounding block's direction.
   function prepareBlock(node: Nodes, depth = 0): string | undefined {
@@ -39,7 +51,7 @@ export function prepareBlog(tree: Root) {
         return node.type === 'text' ? node.value : '';
       case 'break': return '';
       case 'thematicBreak': return '';
-      case 'definition': return safeUrl(node.url) ? '' : undefined;
+      case 'definition': return safeUrl(node.url) || safeBlogImageUrl(node.url) ? '' : undefined;
       case 'link':
         if (!safeUrl(node.url)) return undefined;
         break;
@@ -47,6 +59,16 @@ export function prepareBlog(tree: Root) {
         const url = definitions.get(node.identifier);
         if (!url || !safeUrl(url)) return undefined;
         break;
+      }
+      case 'image':
+        if (!safeBlogImageUrl(node.url)) return undefined;
+        if (node.alt?.trim()) readable = true;
+        return '';
+      case 'imageReference': {
+        const url = definitions.get(node.identifier);
+        if (!url || !safeBlogImageUrl(url)) return undefined;
+        if (node.alt?.trim()) readable = true;
+        return '';
       }
       case 'heading':
         if (node.depth < 1 || node.depth > 6) return undefined;

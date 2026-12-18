@@ -21,6 +21,7 @@ import type { Request } from "express";
 import { z } from "zod";
 import { Database, isConflict, makerSelect } from "./database";
 import { articlePathFor, assertBlogWriteAllowed, blogVersion, saveArticleBySlug } from "./article-writes";
+import { replaceArticleImageReferences } from "./blog-image-references";
 import { reviewBlogSubmission } from "./blog-review";
 import { articleInput, articlePatchInput } from "./hub";
 import { formatProject, projectInclude } from "./projects";
@@ -770,6 +771,7 @@ export class AdminService {
           data: { ...data, ...blogVersion(previous, data) },
           include: { author: { select: makerSelect } },
         });
+        await replaceArticleImageReferences(tx, article);
         if (!previous.published) await queuePublishedArticle(tx, article);
         return article;
       });

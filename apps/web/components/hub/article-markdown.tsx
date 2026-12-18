@@ -3,13 +3,13 @@ import React from 'react';
 import Markdown, { type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { prepareBlog, safeUrl } from '../../lib/blog-markdown';
+import { prepareBlog, safeBlogImageUrl, safeUrl } from '../../lib/blog-markdown';
 import { textDirection } from '../../lib/text-direction';
 import { ArticleCode } from './article-code';
 
 const elements = [
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'del', 'ol', 'ul', 'li',
-  'blockquote', 'pre', 'code', 'br', 'hr', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input',
+  'blockquote', 'pre', 'code', 'br', 'hr', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input', 'img',
 ];
 
 function prepareArticle() {
@@ -48,9 +48,15 @@ function proseText(children: React.ReactNode): string {
 export function ArticleMarkdown({ body }: { body: string }) {
   return (
     <Markdown skipHtml allowedElements={elements} remarkPlugins={[remarkGfm, prepareArticle]}
-      urlTransform={value => safeUrl(value) ?? ''}
+      urlTransform={(value, _key, node) => node.tagName === 'img'
+        ? safeBlogImageUrl(value) ?? ''
+        : safeUrl(value) ?? ''}
       components={{
         a: ({ children, href, title }) => <a href={href} title={title} rel="noopener noreferrer">{children}</a>,
+        img: ({ src, alt, title }) => src
+          ? <img src={src} alt={alt ?? ''} title={title} loading="lazy" decoding="async"
+            style={{ display: 'block', maxWidth: '100%', height: 'auto', borderRadius: 12, marginBlock: '1rem' }} />
+          : null,
         table: ({ children }) => <div style={{ maxWidth: '100%', overflowX: 'auto', marginBlock: '1rem' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'start' }}>{children}</table>
         </div>,

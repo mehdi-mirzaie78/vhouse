@@ -5,6 +5,7 @@ import { gfm } from 'micromark-extension-gfm';
 
 const gfmExtensions = [gfm()];
 const gfmMdastExtensions = [gfmFromMarkdown()];
+const blogImagePath = /^\/api\/blog-images\/[A-Za-z0-9_-]{8,64}$/;
 
 function validDestination(value: string) {
   if (!/^https?:\/\//i.test(value) || /[\u0000-\u001f\u007f\\]/.test(value)) return false;
@@ -16,6 +17,20 @@ function validDestination(value: string) {
   }
 }
 
+export function safeBlogImageUrl(value: string) {
+  return blogImagePath.test(value);
+}
+
+export function markdownDefinitions(tree: Root) {
+  const definitions = new Map<string, string>();
+  function collect(node: Nodes) {
+    if (node.type === 'definition' && !definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
+    if ('children' in node) node.children.forEach(collect);
+  }
+  collect(tree);
+  return definitions;
+}
+
 export function parseBlogMarkdown(body: string): Root {
   return fromMarkdown(body, { extensions: gfmExtensions, mdastExtensions: gfmMdastExtensions });
 }
@@ -25,10 +40,7 @@ export function validBlogMarkdown(body: string): boolean {
   try {
     let readable = false;
     const tree = parseBlogMarkdown(body);
-    const definitions = new Map<string, string>();
-    for (const node of tree.children) {
-      if (node.type === 'definition') definitions.set(node.identifier, node.url);
-    }
+    const definitions = markdownDefinitions(tree);
 
     function supported(node: Nodes, depth: number): boolean {
       if (depth > 32) return false;
@@ -42,7 +54,7 @@ export function validBlogMarkdown(body: string): boolean {
         case 'thematicBreak':
           return true;
         case 'definition':
-          return validDestination(node.url);
+          return validDestination(node.url) || safeBlogImageUrl(node.url);
         case 'link':
           if (!validDestination(node.url)) return false;
           break;
@@ -50,6 +62,16 @@ export function validBlogMarkdown(body: string): boolean {
           const url = definitions.get(node.identifier);
           if (!url || !validDestination(url)) return false;
           break;
+        }
+        case 'image':
+          if (!safeBlogImageUrl(node.url)) return false;
+          if (node.alt?.trim()) readable = true;
+          return true;
+        case 'imageReference': {
+          const url = definitions.get(node.identifier);
+          if (!url || !safeBlogImageUrl(url)) return false;
+          if (node.alt?.trim()) readable = true;
+          return true;
         }
         case 'heading':
           if (node.depth < 1 || node.depth > 6) return false;

@@ -48,13 +48,14 @@ describe("BlogMarkdownPreview", () => {
     expect(inlineCode?.getAttribute("dir")).toBe("ltr");
   });
 
-  it("renders Crepe default Markdown formats", () => {
+  it("renders Crepe default Markdown formats with a vhouse image reference", () => {
     const source = [
       "# Main heading",
       "###### Small heading",
       "~~Removed~~ and **kept**.",
       "| Persian | English |\n| --- | --- |\n| سلام | Hello |",
       "- [x] تمام شد\n- [ ] Next",
+      "![Local image](/api/blog-images/cblogimg1234567890123456)",
     ].join("\n\n");
 
     const html = renderToStaticMarkup(<BlogMarkdownPreview body={source} />);
@@ -66,6 +67,7 @@ describe("BlogMarkdownPreview", () => {
     expect(container.querySelector("del")?.textContent).toBe("Removed");
     expect(container.querySelector("table td")?.textContent).toBe("سلام");
     expect(container.querySelector("input[type=checkbox]")?.hasAttribute("disabled")).toBe(true);
+    expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/blog-images/cblogimg1234567890123456");
   });
 
   it("falls back to escaped literal text for raw HTML, remote images and unsafe link schemes", () => {
