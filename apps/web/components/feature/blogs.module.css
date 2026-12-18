@@ -29,6 +29,7 @@
 .card a:hover { color: var(--lime); }
 .feedback { padding-inline-start: 14px; border-inline-start: 3px solid var(--violet); }
 .feedback p, .source { white-space: pre-wrap; line-height: 1.85; }
+.importer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-block-end: 10px; color: var(--muted); }
 .editor :global(.milkdown) {
   --crepe-color-background: var(--surface);
   --crepe-color-on-background: var(--ink);
