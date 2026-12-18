@@ -28,7 +28,9 @@ test("uploaded blog images save with the draft and reopen from vhouse storage", 
 
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/dashboard\/blogs\/[^/]+\/edit$/);
+  await page.setViewportSize({ width: 320, height: 720 });
   await page.reload();
   await expect(image).toBeVisible();
   await expect(image).toHaveAttribute("src", imagePath!);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

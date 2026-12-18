@@ -42,7 +42,7 @@
   --crepe-color-surface-low: var(--control-hover);
   --crepe-color-on-surface: var(--ink);
   --crepe-color-on-surface-variant: var(--muted);
-  --crepe-color-outline: var(--line);
+  --crepe-color-outline: var(--muted);
   --crepe-color-primary: var(--violet);
   --crepe-color-secondary: var(--control-hover);
   --crepe-color-on-secondary: var(--ink);
@@ -53,9 +53,10 @@
   --crepe-color-hover: var(--control-hover);
   --crepe-color-selected: color-mix(in srgb, var(--violet) 18%, transparent);
   --crepe-color-inline-area: var(--control-surface);
-  --crepe-font-default: inherit;
-  --crepe-font-title: inherit;
-  --crepe-font-code: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --crepe-base-font-size: 1rem;
+  --crepe-font-default: var(--body-font);
+  --crepe-font-title: var(--body-font);
+  --crepe-font-code: var(--mono);
   min-inline-size: 0;
   max-inline-size: 100%;
   border: 1px solid var(--line);
@@ -63,32 +64,49 @@
   background: var(--surface);
   color: var(--ink);
 }
-.editor :global(.milkdown [data-type="bullet_list"]),
-.editor :global(.milkdown [data-type="ordered_list"]) { padding-inline: 2em; }
-.editor :global(.milkdown blockquote) {
-  margin-inline: 0;
+.editor :global(.milkdown .ProseMirror blockquote) {
   border-inline-start: 3px solid var(--violet);
-  padding-inline-start: 1em;
+  padding-inline: 1em 0;
 }
+.editor :global(.milkdown .ProseMirror blockquote)::before { content: none; }
 .editor :global(.milkdown pre), .editor :global(.milkdown code) {
   direction: ltr;
   unicode-bidi: isolate;
   border-radius: 4px;
 }
 .editor :global(.milkdown pre) { overflow-x: auto; }
-.editor :global(.milkdown a) { text-decoration: underline; }
-.editor :global(.milkdown :focus-visible) { outline-color: var(--violet); }
+.editor :global(.milkdown :focus-visible) { outline: 2px solid var(--violet); outline-offset: -2px; }
+.editor :global(.milkdown .milkdown-code-block:focus-within .tools button) { opacity: 1; }
 .editor :global(.milkdown .ProseMirror) {
   min-inline-size: 0;
   min-block-size: 18rem;
-  padding: clamp(12px, 3vw, 20px);
+  padding-block: clamp(16px, 3vw, 36px);
+  padding-inline: max(5rem, 50% - 24rem);
   text-align: start;
-  line-height: 1.85;
   overflow-wrap: anywhere;
 }
-.editor :global(.ProseMirror):focus { outline: 2px solid var(--violet); }
-.editor :global(.ProseMirror) > * + * { margin-block-start: .75em; }
+.editor :global(.milkdown .ProseMirror):focus { outline: 2px solid var(--violet); border-radius: inherit; }
+.editor :global(.milkdown .ProseMirror *)::selection { color: inherit; }
+.editor :global(.milkdown .ProseMirror p) { line-height: 1.75; }
+.editor :global(.milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6)) {
+  font-weight: 700;
+  line-height: 1.4;
+  margin-block: 1em .3em;
+}
+.editor :global(.milkdown .ProseMirror h1) { font-size: clamp(1.65rem, 3vw, 2.1rem); }
+.editor :global(.milkdown .ProseMirror h2) { font-size: clamp(1.4rem, 2.5vw, 1.75rem); }
+.editor :global(.milkdown .ProseMirror h3) { font-size: 1.3rem; }
+.editor :global(.milkdown .ProseMirror h4) { font-size: 1.15rem; }
+.editor :global(.milkdown .ProseMirror h5) { font-size: 1.05rem; }
+.editor :global(.milkdown .ProseMirror h6) { font-size: 1rem; }
+.editor :global(.milkdown .ProseMirror > :first-child) { margin-block-start: 0; }
+.editor :global(.milkdown .ProseMirror > :is(ul, ol, blockquote, .milkdown-code-block, .milkdown-table-block)) {
+  margin-block: 1em;
+}
+.editor :global(.milkdown .milkdown-code-block) { border-radius: 8px; }
+.editor :global(.milkdown .table-wrapper) { overflow-x: auto; }
 .editor :global(.milkdown table) { inline-size: max-content; max-inline-size: 100%; }
+.editor :global(.milkdown .milkdown-table-block :is(th, td)) { min-inline-size: 6rem; padding-inline: .75em; }
 .editor :global(.milkdown .link-preview),
 .editor :global(.milkdown .link-edit) {
   max-inline-size: calc(100vw - 24px);
@@ -105,3 +123,11 @@
 .editor :global(.milkdown .ProseMirror > *) { max-inline-size: 100%; }
 .editor :global(.milkdown .ProseMirror pre) { padding: 12px; }
 .editor :global(.milkdown .ProseMirror img) { max-inline-size: 100%; block-size: auto; }
+
+@media (max-width: 700px) {
+  .editor :global(.milkdown .ProseMirror) { padding-inline: 16px; }
+  .editor :global(.milkdown .milkdown-block-handle) { flex-direction: column; }
+  .editor :global(.milkdown .milkdown-code-block) { padding: 8px; }
+  .editor :global(.milkdown .milkdown-code-block .tools :is(.language-button, .copy-button)) { opacity: 1; }
+  .editor :global(.milkdown .milkdown-slash-menu .menu-groups) { max-block-size: 45dvh; }
+}

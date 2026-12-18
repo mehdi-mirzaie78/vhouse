@@ -25,7 +25,7 @@ test("saved bilingual drafts show one marker per item and keep idle tools out of
   await expect(page.locator(".milkdown-link-edit")).toBeHidden();
   await expect(page.locator(".milkdown-block-handle")).toHaveCSS("position", "absolute");
   await expect(editor.getByRole("table")).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const code = editor.locator(".milkdown-code-block");
   await code.scrollIntoViewIfNeeded();
   await expect(code.locator(".tools")).toHaveCSS("display", "flex");
@@ -35,6 +35,53 @@ test("saved bilingual drafts show one marker per item and keep idle tools out of
     await expect(item).toHaveCSS("display", "flex");
     await expect(item.locator(".label-wrapper")).toBeVisible();
   }
+});
+
+test("narrow Persian drafts keep mixed lists, quote borders and block handles inside the viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const editor = await open(page, source + "\n\n> English quote", "");
+  const markerSides = await editor.locator("li").evaluateAll(items => items.map(item => {
+    const marker = item.querySelector(".label-wrapper")!.getBoundingClientRect();
+    const text = item.querySelector("p")!.getBoundingClientRect();
+    return marker.right <= text.left ? "left" : marker.left >= text.right ? "right" : "overlap";
+  }));
+  expect(markerSides).toEqual(["right", "left", "left", "right"]);
+  for (const quote of await editor.locator("blockquote").all()) {
+    await expect(quote).toHaveCSS("border-inline-start-style", "solid");
+    await expect(quote).toHaveCSS("padding-inline-end", "0px");
+    await expect(quote).toHaveCSS("content", "none", { pseudo: "before" });
+  }
+  for (const paragraph of [editor.locator(":scope > p").first(), editor.locator(":scope > p").nth(1)]) {
+    await paragraph.hover();
+    const handle = page.locator(".milkdown-block-handle");
+    await expect(handle).toHaveAttribute("data-show", "true");
+    await expect(handle).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
+  await editor.locator(".milkdown-code-block").scrollIntoViewIfNeeded();
+  await expect(editor.locator(".copy-button")).toHaveCSS("opacity", "1");
+});
+
+test("changing theme keeps edits and updates the code block and list markers", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const editor = await open(page, "Start\n\n- مورد\n\n```js\nconst answer = 42\n```");
+  const paragraph = editor.locator(":scope > p").first();
+  await paragraph.click();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" here");
+  const code = editor.locator(".cm-editor");
+  await expect(code).toBeVisible();
+  const dark = await code.evaluate(el => getComputedStyle(el).backgroundColor);
+  await page.getByRole("button", { name: "Appearance" }).click();
+  await expect(code).not.toHaveCSS("background-color", dark);
+  await expect(paragraph).toHaveText("Start here");
+  await editor.focus();
+  await page.keyboard.press("Control+z");
+  await expect(paragraph).toHaveText("Start");
+  const marker = editor.locator(".label-wrapper");
+  const muted = await marker.evaluate(el => getComputedStyle(el).getPropertyValue("--muted").trim());
+  expect(await marker.evaluate(el => getComputedStyle(el).getPropertyValue("--crepe-color-outline").trim())).toBe(muted);
 });
 
 test("Crepe exposes its default tools except math", async ({ page }) => {

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Milkdown, MilkdownProvider, useEditor } from "@milkdown/react";
 import { Crepe } from "@milkdown/crepe";
+import { setCodeMirrorTheme } from "@milkdown/crepe/feature/code-mirror";
+import { oneDark } from "@codemirror/theme-one-dark";
 import {
   editorStateOptionsCtx, editorViewCtx, editorViewOptionsCtx, parserCtx, serializerCtx,
 } from "@milkdown/kit/core";
@@ -84,6 +86,10 @@ type Props = {
   onFailure: () => void;
 };
 
+function codeTheme() {
+  return document.documentElement.dataset.theme === "light" ? [] : oneDark;
+}
+
 function EditorView({ source, session, onChange, onReady, onFailure, onImagesPending }: Props) {
   const t = useTranslator();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -132,6 +138,10 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
           onCopyLink: link => { void navigator.clipboard?.writeText(link); },
         },
         [Crepe.Feature.BlockEdit]: {
+          blockHandle: {
+            getOffset: () => 6,
+            getPlacement: ({ active }) => active.el.matches(":dir(rtl)") ? "right-start" : "left-start",
+          },
           textGroup: {
             label: t("Text"),
             text: { label: t("Paragraph") },
@@ -159,6 +169,7 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
           },
         },
         [Crepe.Feature.CodeMirror]: {
+          theme: codeTheme(),
           searchPlaceholder: t("Search"),
           noResultText: t("No results found"),
           copyText: t("Copy code"),
@@ -266,8 +277,9 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
 
   useEffect(() => {
     if (loading) return;
-    const view = get()?.ctx.get(editorViewCtx);
-    if (!view) return onFailure();
+    const editor = get();
+    if (!editor) return onFailure();
+    const view = editor.ctx.get(editorViewCtx);
     if (session?.focused) {
       view.focus();
       view.dispatch(view.state.tr.setSelection(view.state.selection).setMeta("addToHistory", false));
@@ -275,6 +287,9 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
     onReady((dirty, focused) => ({
       doc: dirty ? view.state.doc.toJSON() : undefined, selection: view.state.selection.toJSON(), focused,
     }));
+    const observer = new MutationObserver(() => editor.action(setCodeMirrorTheme(codeTheme())));
+    observer.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
   }, [loading]);
 
   async function uploadImage(file: File, pending?: PendingImport) {
