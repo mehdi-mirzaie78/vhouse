@@ -30,6 +30,11 @@
 .feedback { padding-inline-start: 14px; border-inline-start: 3px solid var(--violet); }
 .feedback p, .source { white-space: pre-wrap; line-height: 1.85; }
 .importer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-block-end: 10px; color: var(--muted); }
+.imageImportPrompt { display: grid; gap: 10px; margin-block: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
+.imageImportPrompt p { margin: 0; }
+.imageImportPrompt ol { display: grid; gap: 6px; max-block-size: 10rem; margin: 0; padding-inline-start: 1.5rem; overflow: auto; }
+.imageImportPrompt li { min-inline-size: 0; }
+.imageImportPrompt code { display: block; overflow-wrap: anywhere; color: var(--muted); }
 .editor :global(.milkdown) {
   --crepe-color-background: var(--surface);
   --crepe-color-on-background: var(--ink);
@@ -86,3 +91,4 @@
 .editor :global(.milkdown .ProseMirror) { min-inline-size: 0; }
 .editor :global(.milkdown .ProseMirror > *) { max-inline-size: 100%; }
 .editor :global(.milkdown .ProseMirror pre) { padding: 12px; }
+.editor :global(.milkdown .ProseMirror img) { max-inline-size: 100%; block-size: auto; }

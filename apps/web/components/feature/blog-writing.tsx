@@ -36,6 +36,7 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
   const t = useTranslator();
   const router = useRouter();
   const [draft, setDraft] = useState(initial);
+  const [imagesPending, setImagesPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [saved, setSaved] = useState(false);
@@ -105,7 +106,7 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
 
   useEffect(() => {
     function changeLanguage(event: Event) {
-      if (busy) return event.preventDefault();
+      if (busy || imagesPending) return event.preventDefault();
       const active = activeField.current;
       if (!form.current || (!dirty.current && !active)) return;
       try {
@@ -142,11 +143,11 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
       window.removeEventListener("vhouse:before-language-change", changeLanguage);
       window.removeEventListener("beforeunload", warn);
     };
-  }, [busy, documentKey, draft, t]);
+  }, [busy, imagesPending, documentKey, draft, t]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || editorState !== "ready") return;
+    if (busy || imagesPending || editorState !== "ready") return;
     const fields = Object.fromEntries(new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter));
     if (draft && fields.body === draft.body) delete fields.body;
     setBusy(true);
@@ -189,10 +190,11 @@ function DraftForm({ documentKey, initial }: { documentKey: string; initial?: Dr
       }}>{t(editorState === "legacy" ? "Replace unsupported text" : "Try again")}</button>
     </div> : VisualEditor && <div className={styles.editor} inert={busy} onFocus={() => { activeField.current = "body"; }}>
       <VisualEditor source={body.current?.value ?? ""} session={session.current} onChange={changeBody}
+        onImagesPending={setImagesPending}
         onReady={read => { snapshot.current = read; session.current = undefined; setEditorState("ready"); }}
         onFailure={() => { snapshot.current = null; setEditorState("failed"); }} />
     </div>}
-    <div><button className="button primary" disabled={busy || editorState !== "ready"}>{t("Save draft")}</button></div>
+    <div><button className="button primary" disabled={busy || imagesPending || editorState !== "ready"}>{t("Save draft")}</button></div>
     {saved && <Status>{t("Draft saved.")}</Status>}
     {storageError && <Status error>{t("Save your draft before changing language.")}</Status>}
     {isApiStatus(error, 401) ? <SignIn newTab /> : missingProject(error) ? <>

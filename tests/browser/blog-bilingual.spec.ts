@@ -31,7 +31,7 @@ test("Crepe exposes its default tools except math", async ({ page }) => {
     await expect(menu.getByText(label, { exact: true })).toBeVisible();
   }
   await expect(menu.getByText("Math", { exact: true })).toHaveCount(0);
-  await expect(menu.getByText("Image", { exact: true })).toHaveCount(0);
+  await expect(menu.getByText("Image", { exact: true })).toBeVisible();
 
   await page.keyboard.press("Escape");
   await editor.click();

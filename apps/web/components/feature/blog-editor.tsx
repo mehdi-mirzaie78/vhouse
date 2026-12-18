@@ -6,13 +6,14 @@ import {
 } from "@milkdown/kit/core";
 import { hardbreakSchema, inlineCodeAttr, remarkPreserveEmptyLinePlugin } from "@milkdown/kit/preset/commonmark";
 import { Plugin, Selection } from "@milkdown/kit/prose/state";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import type { Node } from "@milkdown/kit/prose/model";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { $prose, getMarkdown } from "@milkdown/kit/utils";
-import { parseBlogMarkdown, prepareBlog, safeUrl } from "../../lib/blog-markdown";
+import { parseBlogMarkdown, prepareBlog, safeBlogImageUrl, safeUrl } from "../../lib/blog-markdown";
 import {
-  importableMarkdown, looksLikeMarkdown, maxMarkdownFileBytes,
-  maxMarkdownLength, readUtf8Markdown,
+  externalMarkdownImages, importableMarkdown, looksLikeMarkdown, maxMarkdownFileBytes,
+  maxMarkdownLength, readUtf8Markdown, rewriteMarkdownImages,
 } from "../../lib/blog-import";
 import { blogDirection } from "../../lib/blog-direction";
 import { useTranslator } from "../ui/locale-provider";
@@ -24,7 +25,8 @@ function allowedDocument(doc: Node) {
   let allowed = true;
   doc.descendants(node => {
     const type = node.type.name;
-    if (["image", "image-block"].includes(type)) allowed = false;
+    const imageSrc = node.attrs.src;
+    if (["image", "image-block"].includes(type) && imageSrc && !safeBlogImageUrl(imageSrc)) allowed = false;
     if (type === "html" ||
         (type === "heading" && (node.attrs.level < 1 || node.attrs.level > 6)) ||
         node.marks.some(mark => mark.type.name === "link" && !safeUrl(mark.attrs.href))) allowed = false;
@@ -55,26 +57,66 @@ function insertMarkdown(
 
 export type BlogSession = { doc?: unknown; selection: unknown; focused: boolean };
 
+type PendingImport = {
+  source: string;
+  startingDoc: Node;
+  view: import("@milkdown/kit/prose/view").EditorView;
+  selection: Selection;
+  imageUrls: string[];
+};
+
+type EditorImage = { node: Node; pos: number };
+
+function documentImages(doc: Node) {
+  const images: EditorImage[] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === "image-block" || node.type.name === "image") images.push({ node, pos });
+  });
+  return images;
+}
+
 type Props = {
   source: string;
+  onImagesPending: (pending: boolean) => void;
   onChange: (value: string) => void;
   session?: BlogSession;
   onReady: (snapshot: (dirty: boolean, focused: boolean) => BlogSession) => void;
   onFailure: () => void;
 };
 
-function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
+function EditorView({ source, session, onChange, onReady, onFailure, onImagesPending }: Props) {
   const t = useTranslator();
   const fileInput = useRef<HTMLInputElement>(null);
+  const imageCopiesInput = useRef<HTMLInputElement>(null);
   const plainPaste = useRef(false);
   const [importMessage, setImportMessage] = useState("");
+  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
+  const activeImport = useRef<PendingImport | null>(null);
+  const [images, setImages] = useState<EditorImage[]>([]);
+  const [uploads, setUploads] = useState(0);
+  const missingImage = images.some(({ node }) => !node.attrs.src);
+  useEffect(() => {
+    onImagesPending(uploads > 0 || !!pendingImport || missingImage);
+  }, [uploads, pendingImport, missingImage, onImagesPending]);
   const { loading, get } = useEditor(root => {
     const crepe = new Crepe({
       root,
       defaultValue: source,
       preserveSource: true,
-      features: { [Crepe.Feature.Latex]: false, [Crepe.Feature.ImageBlock]: false },
+      features: { [Crepe.Feature.Latex]: false },
       featureConfigs: {
+        [Crepe.Feature.ImageBlock]: {
+          inlineConfirmButton: t("Apply image"),
+          inlineUploadButton: t("Upload image"),
+          inlineUploadPlaceholderText: t("Upload a local image"),
+          blockConfirmButton: t("Apply image"),
+          blockCaptionPlaceholderText: t("Image caption"),
+          blockUploadButton: t("Upload image"),
+          blockUploadPlaceholderText: t("Upload a local image"),
+          onUpload: uploadImage,
+          proxyDomURL: value => safeBlogImageUrl(value) ?? "/api/blog-images/invalid",
+          onImageLoadError: () => setImportMessage(t("This image is unavailable.")),
+        },
         [Crepe.Feature.Toolbar]: {
           boldLabel: t("Bold"),
           codeLabel: t("Inline code"),
@@ -110,7 +152,7 @@ function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
           },
           advancedGroup: {
             label: t("Advanced"),
-            image: null,
+            image: { label: t("Image") },
             codeBlock: { label: t("Code block") },
             table: { label: t("Table") },
             math: null,
@@ -133,16 +175,27 @@ function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
     crepe.editor.use($prose(() => blogDirection({ Plugin, Decoration, DecorationSet })));
     crepe.editor.use($prose(ctx => new Plugin({
       filterTransaction: tr => !tr.docChanged || allowedDocument(tr.doc),
-      view: () => ({
-        update(view, previous) {
-          if (view.state.doc.eq(previous.doc)) return;
-          try {
-            onChange(getMarkdown()(ctx));
-          } catch {
-            onFailure();
-          }
-        },
-      }),
+      view: view => {
+        const disableRemoteImageLinks = () => {
+          view.dom.querySelectorAll<HTMLInputElement>(
+            ".milkdown-image-block input.link-input-area, .milkdown-image-inline input.link-input-area",
+          ).forEach(input => { input.disabled = true; });
+        };
+        disableRemoteImageLinks();
+        setImages(documentImages(view.state.doc));
+        return {
+          update(view, previous) {
+            disableRemoteImageLinks();
+            if (view.state.doc.eq(previous.doc)) return;
+            setImages(documentImages(view.state.doc));
+            try {
+              onChange(getMarkdown()(ctx));
+            } catch {
+              onFailure();
+            }
+          },
+        };
+      },
     })));
 
     crepe.editor.config(ctx => {
@@ -169,7 +222,7 @@ function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
         handleDOMEvents: {
           ...previous.handleDOMEvents,
           drop(view, event) {
-            if (view.dragging) return false;
+            if (view.dragging || event.dataTransfer?.files.length) return false;
             event.preventDefault();
             return true;
           },
@@ -177,7 +230,7 @@ function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
             const clipboard = event.clipboardData;
             const forcePlainText = plainPaste.current;
             plainPaste.current = false;
-            if (!clipboard) return false;
+            if (!clipboard || clipboard.files.length) return false;
             event.preventDefault();
             const plain = clipboard.getData("text/plain");
             const explicit = clipboard.getData("text/markdown");
@@ -224,20 +277,118 @@ function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
     }));
   }, [loading]);
 
+  async function uploadImage(file: File, pending?: PendingImport) {
+    if (file.size > 2_500_000 || (file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
+      setImportMessage(t("Choose a JPEG, PNG or WebP image smaller than 2.5 MB."));
+      throw new Error("Unsupported blog image.");
+    }
+    setUploads(count => count + 1);
+    setImportMessage("");
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      const response = await fetch("/api/me/blog-images", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: btoa(binary) }),
+      });
+      if (!response.ok) throw new Error(`The image upload was rejected (${response.status}).`);
+      const result: unknown = await response.json();
+      if (!result || typeof result !== "object" || !("url" in result) || typeof result.url !== "string" || !safeBlogImageUrl(result.url)) {
+        throw new Error("The image upload returned an invalid path.");
+      }
+      return result.url;
+    } catch (error) {
+      if (!pending || activeImport.current === pending) setImportMessage(t("Image upload failed. Try another file."));
+      throw error;
+    } finally {
+      setUploads(count => count - 1);
+    }
+  }
+
+  function editImage({ node, pos }: EditorImage, attrs?: { src?: string; alt?: string }) {
+    const view = get()?.ctx.get(editorViewCtx);
+    if (!view || view.isDestroyed || pos >= view.state.doc.content.size || !view.state.doc.nodeAt(pos)?.eq(node)) {
+      setImportMessage(t("Import failed. The draft text is unchanged."));
+      return;
+    }
+    const tr = view.state.tr;
+    if (attrs?.alt === undefined) closeHistory(tr);
+    view.dispatch(attrs
+      ? tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...attrs })
+      : tr.delete(pos, pos + node.nodeSize));
+  }
+
   function startMarkdownImport(
     markdown: string,
     view: import("@milkdown/kit/prose/view").EditorView,
     startingDoc: Node,
     selection: Selection,
   ) {
+    activeImport.current = null;
+    setPendingImport(null);
     const ctx = get()?.ctx;
     if (!ctx || view.isDestroyed || markdown.length > maxMarkdownLength ||
         !view.state.doc.eq(startingDoc) || !view.state.selection.eq(selection)) {
       setImportMessage(t("Import failed. The draft text is unchanged."));
       return;
     }
+    const imageUrls = externalMarkdownImages(markdown);
+    const placeholders = new Map(imageUrls.map((url, index) => [url, `/api/blog-images/importimage${index}`]));
+    const checked = imageUrls.length ? rewriteMarkdownImages(markdown, placeholders) : markdown;
+    if (!checked || !importableMarkdown(checked)) {
+      setImportMessage(t("Markdown includes unsupported formatting or images that need local copies."));
+      return;
+    }
+    if (imageUrls.length) {
+      setPendingImport({ source: markdown, startingDoc, view, selection, imageUrls });
+      setImportMessage(t("This Markdown has {count} external images. Choose local copies in the order shown. vhouse will not fetch these URLs.", {
+        count: imageUrls.length,
+      }));
+      return;
+    }
     if (insertMarkdown(view, ctx, markdown, startingDoc, selection)) setImportMessage(t("Markdown imported."));
     else setImportMessage(t("Import failed. The draft text is unchanged."));
+  }
+
+  async function importImageCopies(files: File[]) {
+    const pending = pendingImport;
+    if (!pending || !files.length || uploads > 0) return;
+    if (!pending.view.state.doc.eq(pending.startingDoc) || !pending.view.state.selection.eq(pending.selection)) {
+      setPendingImport(null);
+      setImportMessage(t("Import failed. The draft text is unchanged."));
+      return;
+    }
+    if (files.length !== pending.imageUrls.length) {
+      setImportMessage(t("Choose exactly {count} image files.", { count: pending.imageUrls.length }));
+      return;
+    }
+    activeImport.current = pending;
+    try {
+      const uploaded: string[] = [];
+      for (const file of files) {
+        uploaded.push(await uploadImage(file, pending));
+        if (activeImport.current !== pending || pending.view.isDestroyed) return;
+      }
+      const replacements = new Map(pending.imageUrls.map((url, index) => [url, uploaded[index]]));
+      const markdown = rewriteMarkdownImages(pending.source, replacements);
+      const ctx = get()?.ctx;
+      if (!markdown || !ctx || !insertMarkdown(pending.view, ctx, markdown, pending.startingDoc, pending.selection)) {
+        setImportMessage(t("Import failed. The draft text is unchanged."));
+        setPendingImport(null);
+        return;
+      }
+      setPendingImport(null);
+      setImportMessage(t("Markdown imported."));
+    } catch {
+      // Keep the pending import available so the author can retry with local files.
+    } finally {
+      if (activeImport.current === pending) activeImport.current = null;
+    }
   }
 
   async function importFile(file?: File) {
@@ -272,9 +423,51 @@ function EditorView({ source, session, onChange, onReady, onFailure }: Props) {
           event.currentTarget.value = "";
           void importFile(file);
         }} />
-      {importMessage && <span role="status">{importMessage}</span>}
+      {(importMessage || uploads > 0 || missingImage) && <span role="status">
+        {importMessage || t(uploads > 0 ? "Uploading image…" : "Choose an image or remove the empty block before saving.")}
+      </span>}
     </div>
+    {pendingImport && <section role="group" className={styles.imageImportPrompt} aria-label={t("Local image copies")}>
+      <p>{t("Choose one local image for each URL, in the listed order. vhouse will not download images from the web.")}</p>
+      <ol>{pendingImport.imageUrls.map((url, index) => <li key={url}>
+        <span>{t("Image {index}", { index: index + 1 })}</span>
+        <code>{url}</code>
+      </li>)}</ol>
+      <div className={styles.importer}>
+        <button type="button" className="button" disabled={uploads > 0} onClick={() => imageCopiesInput.current?.click()}>
+          {t("Choose local image copies")}
+        </button>
+        <button type="button" className="button" onClick={() => {
+          activeImport.current = null;
+          setPendingImport(null);
+          setImportMessage(t("Markdown import canceled."));
+        }}>{t("Cancel")}</button>
+        <input ref={imageCopiesInput} type="file" accept="image/jpeg,image/png,image/webp" aria-label={t("Choose local image copies")} hidden multiple
+          onChange={event => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = "";
+            void importImageCopies(files);
+          }} />
+      </div>
+    </section>}
     <Milkdown />
+    {images.length > 0 && <details>
+      <summary>{t("Image details")}</summary>
+      {images.map((image, index) => <fieldset key={image.pos} className={styles.imageImportPrompt} disabled={uploads > 0}>
+        <legend>{t("Image {index}", { index: index + 1 })}</legend>
+        <label>{t("Alternative text")}
+          <input dir="auto" value={image.node.attrs.alt ?? ""} onChange={event => editImage(image, { alt: event.target.value })} />
+        </label>
+        <label>{t("Replace image")}
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void uploadImage(file).then(src => editImage(image, { src }), () => {});
+          }} />
+        </label>
+        <button className="button" type="button" onClick={() => editImage(image)}>{t("Remove image {index}", { index: index + 1 })}</button>
+      </fieldset>)}
+    </details>}
   </>;
 }
 
