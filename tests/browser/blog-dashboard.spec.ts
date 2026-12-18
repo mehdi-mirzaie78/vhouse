@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ viewport: { width: 320, height: 700 }, reducedMotion: "reduce" });
+test.use({ viewport: { width: 320, height: 700 }, contextOptions: { reducedMotion: "reduce" } });
 
 test("guest writing links keep the intended local sign-in destination", async ({ page }) => {
   await page.goto("/en/blog");

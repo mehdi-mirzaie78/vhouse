@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
+    "target": "ES2024",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
     "module": "Preserve",
     "jsx": "react-jsx",
     "types": ["node"],
@@ -8,5 +10,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["*.test.ts", "*.test.tsx"]
+  "include": ["*.test.ts", "*.test.tsx", "browser/**/*.ts", "review/**/*.ts", "../playwright*.ts"]
 }

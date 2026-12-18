@@ -10,7 +10,7 @@ test("blog direction is removable without changing the document or selection", a
     doc: { content: "paragraph+" }, paragraph: { content: "text*" }, text: {},
   } });
   const doc = schema.node("doc", null, ["سلام", "Hello", "123", "Hi تو", ""].map(text =>
-    schema.node("paragraph", null, text ? schema.text(text) : null)));
+    schema.node("paragraph", null, text ? schema.text(text) : undefined)));
   const base = EditorState.create({ doc });
   const plugin = blogDirection({ Plugin, Decoration, DecorationSet });
   const withDirection = base.reconfigure({ plugins: [plugin] });
