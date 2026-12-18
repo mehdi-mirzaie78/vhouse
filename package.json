@@ -24,7 +24,8 @@
     "test:api": "npm test -w @vhouse/api",
     "test:web": "tsx --test tests/*.test.ts tests/*.test.tsx",
     "test:admin": "npm --prefix apps/admin test",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:review": "playwright test --config playwright.review.config.ts --project=chromium"
   },
   "overrides": {
     "effect": "3.22.5"
