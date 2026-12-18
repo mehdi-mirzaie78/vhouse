@@ -1283,7 +1283,7 @@ export const persian: Readonly<Record<string, string>> = {
   "Agent harness": "ایجنت",
   "Custom": "دلخواه",
   "Sign in or sign up": "ورود یا ثبت‌نام",
-  "Choose how you want to continue to vhouse.": "انتخاب کن چطور به وی‌هاوس ادامه می‌دهی.",
+  "Choose how you want to continue to vhouse.": "انتخاب کن چطور میخوای وارد بشی",
   "Continue with AI": "ادامه با هوش مصنوعی",
   "Continue with email": "ادامه با ایمیل",
   "Continue with Google": "ادامه با Google",

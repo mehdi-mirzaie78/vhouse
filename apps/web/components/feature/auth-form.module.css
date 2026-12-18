@@ -94,7 +94,7 @@
 .backButton {
   display: inline-flex;
   align-items: center;
-  align-self: start;
+  justify-self: start;
   gap: 6px;
   min-height: 40px;
   padding: 4px 2px;
@@ -109,10 +109,6 @@
 
 .backButton:hover {
   color: var(--ink);
-}
-
-.backButton:dir(rtl) svg {
-  transform: scaleX(-1);
 }
 
 .stepIntro {
