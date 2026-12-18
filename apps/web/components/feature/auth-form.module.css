@@ -1,45 +1,78 @@
-.socialMethods {
+.methods,
+.step {
   display: grid;
-  gap: 14px;
-  margin-block-end: 24px;
+  gap: 16px;
 }
 
-.socialButtons {
+.methodButtons,
+.choiceButtons {
   display: grid;
   gap: 10px;
 }
 
-.socialButton {
-  display: inline-flex;
-  flex-wrap: wrap;
+.methodButton {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
   inline-size: 100%;
-  min-height: 48px;
-  padding-inline: 16px;
+  min-height: 58px;
+  padding: 12px 16px;
   border: 1px solid var(--control-line);
-  border-radius: 9px;
+  border-radius: 12px;
   background: var(--canvas);
   color: var(--ink);
   font: inherit;
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: start;
   cursor: pointer;
 }
 
-.socialButton svg {
+.methodButton > span:not(.methodTag):not(.lastUsed) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.methodButton svg {
   flex: none;
 }
 
-.socialButton:hover:not(:disabled) {
+.methodButton:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--lime) 45%, var(--control-line));
   background: var(--surface);
 }
 
-.socialButton:disabled {
+.methodButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.aiButton {
+  border-color: color-mix(in srgb, var(--lime) 45%, var(--control-line));
+  background: color-mix(in srgb, var(--lime) 6%, transparent);
+}
+
+.aiButton svg {
+  color: var(--lime);
+}
+
+.aiButton:hover:not(:disabled) {
+  border-color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 12%, transparent);
+}
+
+.methodTag {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lime) 16%, transparent);
+  color: var(--lime);
+  font: 700 0.68rem/1.4 var(--mono);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .lastUsed {
@@ -54,35 +87,41 @@
   opacity: 0.85;
 }
 
-.socialDivider {
-  display: flex;
+.methodButton > .lastUsed {
+  margin-inline-start: auto;
+}
+
+.backButton {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
+  align-self: start;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
   color: var(--muted);
-  font-size: 0.82rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.socialDivider::before,
-.socialDivider::after {
-  flex: 1;
-  content: "";
-  border-block-start: 1px solid var(--line);
+.backButton:hover {
+  color: var(--ink);
 }
 
-.providerNote {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
-  line-height: 1.6;
+.backButton:dir(rtl) svg {
+  transform: scaleX(-1);
 }
 
-.verificationHeader {
+.stepIntro {
   display: flex;
   align-items: flex-start;
   gap: 12px;
 }
 
-.verificationIcon {
+.stepIcon {
   display: grid;
   place-items: center;
   inline-size: 40px;
@@ -93,13 +132,13 @@
   color: var(--lime);
 }
 
-.verificationTitle {
+.stepTitle {
   margin: 0 0 4px;
   font-size: 1.05rem;
   font-weight: 700;
 }
 
-.verificationCopy {
+.stepCopy {
   margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
@@ -204,7 +243,8 @@
   cursor: default;
 }
 
-.socialButton:focus-visible,
+.methodButton:focus-visible,
+.backButton:focus-visible,
 .passwordToggle:focus-visible,
 .textButton:focus-visible {
   outline: 2px solid var(--lime);
@@ -212,7 +252,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .socialButton {
+  .methodButton {
     transition: none;
   }
 }
