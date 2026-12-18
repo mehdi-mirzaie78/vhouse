@@ -51,6 +51,42 @@ test("scrolling under a stationary pointer moves the add button to the visible b
   await expect(editor.locator("p").nth(2)).toBeEmpty();
 });
 
+for (const [dir, first, second] of [["rtl", persian, english], ["ltr", english, persian]] as const) {
+  test(`adding a block after ${dir} text keeps the menu on the same side`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const editor = await open(page, first + "\n\n" + second, "");
+    const paragraph = editor.locator("p").first();
+    await editor.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await paragraph.hover();
+    const add = page.locator(".milkdown-block-handle[data-show=true] .add");
+    await add.click();
+    const menu = page.locator(".milkdown-slash-menu");
+    await expect(menu).toBeVisible();
+    const edge = (el: Element) => {
+      const { left, right } = el.getBoundingClientRect();
+      return { rtl: right, ltr: left };
+    };
+    const origin = (await paragraph.evaluate(edge))[dir];
+    await expect.poll(async () => Math.abs((await menu.evaluate(edge))[dir] - origin)).toBeLessThan(5);
+    await page.keyboard.press("Escape");
+    await page.keyboard.insertText(second);
+    await expect(editor.locator("p").nth(1)).toHaveAttribute("dir", dir === "rtl" ? "ltr" : "rtl");
+  });
+}
+
+test("the Persian block menu fits above or below the caret on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const editor = await open(page, [persian, english, persian].join("\n\n"), "");
+  await editor.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await editor.locator("p").last().hover();
+  await page.locator(".milkdown-block-handle[data-show=true] .add").click();
+  const menu = page.locator(".milkdown-slash-menu");
+  await expect(menu).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(editor).toBeFocused();
+});
+
 test("saved bilingual drafts show one marker per item and keep idle tools out of the text", async ({ page }) => {
   const editor = await open(page, source + "\n\n| Product | Price |\n| --- | --- |\n| ویژه | 123 |", "");
   await expect(page.locator(".milkdown-toolbar")).toBeHidden();

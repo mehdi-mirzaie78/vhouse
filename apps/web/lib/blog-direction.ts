@@ -15,14 +15,20 @@ function decorate(doc: Node, { Decoration, DecorationSet }: ProseMirror) {
   // Collect only visible prose, so nested blocks contribute to their list or quote.
   function visit(node: Node, pos: number): string {
     if (node.isText) return node.marks.some(mark => mark.type.name === "inlineCode") ? "" : node.text!;
+    if (node.type.name === "code_block") return "";
     let prose = "";
-    node.forEach((child, offset) => { prose += visit(child, pos + 1 + offset); });
-    const type = node.type.name;
-    if (type === "code_block") prose = "";
-    if (node.isBlock && node !== doc) {
-      const dir = type === "code_block" ? "ltr" : textDirection(prose) ?? "auto";
-      decorations.push(Decoration.node(pos, pos + node.nodeSize, { dir }, { dir }));
-    }
+    let dir: "rtl" | "ltr" | "auto" = "auto";
+    node.forEach((child, offset) => {
+      const start = pos + 1 + offset;
+      const text = visit(child, start);
+      prose += text;
+      if (!child.isBlock) return;
+
+      // Crepe opens its block picker at the caret in a newly inserted paragraph.
+      const inserting = child.type.name === "paragraph" && (!child.content.size || text === "/");
+      if (!inserting) dir = child.type.name === "code_block" ? "ltr" : textDirection(text) ?? "auto";
+      decorations.push(Decoration.node(start, start + child.nodeSize, { dir }, { dir }));
+    });
     return prose;
   }
 

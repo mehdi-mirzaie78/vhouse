@@ -89,6 +89,10 @@
 }
 .editor :global(.milkdown .ProseMirror):focus { outline: 2px solid var(--violet); border-radius: inherit; }
 .editor :global(.milkdown .ProseMirror *)::selection { color: inherit; }
+/* Leave room for the page header, the menu tabs and the caret when Crepe flips the menu. */
+.editor :global(.milkdown .milkdown-slash-menu .menu-groups) {
+  max-block-size: clamp(8rem, 50svh - 8rem, 420px);
+}
 .editor :global(.milkdown .ProseMirror p) { line-height: 1.75; }
 .editor :global(.milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6)) {
   font-weight: 700;
@@ -131,5 +135,4 @@
   .editor :global(.milkdown .milkdown-block-handle) { flex-direction: column; }
   .editor :global(.milkdown .milkdown-code-block) { padding: 8px; }
   .editor :global(.milkdown .milkdown-code-block .tools :is(.language-button, .copy-button)) { opacity: 1; }
-  .editor :global(.milkdown .milkdown-slash-menu .menu-groups) { max-block-size: 45dvh; }
 }

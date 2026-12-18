@@ -143,6 +143,17 @@ function EditorView({ source, session, onChange, onReady, onFailure, onImagesPen
             getOffset: () => 6,
             getPlacement: ({ active }) => active.el.matches(":dir(rtl)") ? "right-start" : "left-start",
           },
+          slashMenu: {
+            middleware: [{
+              name: "alignToCaret",
+              fn({ rects: { reference, floating } }) {
+                // Open into the writing column regardless of the interface language.
+                const width = root.clientWidth;
+                if (width < floating.width * 2) return {};
+                return { x: reference.x > width / 2 ? reference.x - floating.width : reference.x };
+              },
+            }],
+          },
           textGroup: {
             label: t("Text"),
             text: { label: t("Paragraph") },
