@@ -464,6 +464,7 @@ export const persian: Readonly<Record<string, string>> = {
   "Revoked": "لغوشده",
   "Expired": "منقضی‌شده",
   "Active": "فعال",
+  "Last used": "آخرین استفاده",
   "Last used: {date}": "آخرین استفاده: {date}",
   "Never": "هرگز",
   "Revoking…": "در حال لغو…",

@@ -37,6 +37,17 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof ApiError ? error.message : fallback;
 }
 
+type AuthMethod = "email" | "google" | "github";
+const lastAuthMethodKey = "vhouse:last-auth-method";
+
+function rememberAuthMethod(method: AuthMethod) {
+  try {
+    localStorage.setItem(lastAuthMethodKey, method);
+  } catch {
+    // Storage may be unavailable; the hint is optional.
+  }
+}
+
 export function AuthForm({ register, next, embedded, oauthError }: { register?: boolean; next: string; embedded?: boolean; oauthError?: string }) {
   const t = useTranslator();
   const router = useRouter();
@@ -48,6 +59,7 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
   const [draft, setDraft] = useState({ name: "", handle: "", email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
+  const [lastMethod, setLastMethod] = useState<AuthMethod>();
   const suffix = next ? `?next=${encodeURIComponent(next)}` : "";
   const title = register ? t("Sign up") : t("Sign in");
   const providers = useResource<{ google: boolean; github: boolean }>("/auth/providers");
@@ -58,7 +70,17 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
     return () => window.clearTimeout(timer);
   }, [resendSeconds]);
 
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(lastAuthMethodKey);
+      if (stored === "email" || stored === "google" || stored === "github") setLastMethod(stored);
+    } catch {
+      // Storage may be unavailable; the hint is optional.
+    }
+  }, []);
+
   function finishSignIn() {
+    rememberAuthMethod("email");
     window.dispatchEvent(new CustomEvent("vhouse:session"));
     const destination = safeDestination(next);
     if (destination.startsWith("/api/oauth/interaction/")) {
@@ -128,6 +150,7 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
   }
 
   function startOAuth(provider: "google" | "github") {
+    rememberAuthMethod(provider);
     const query = new URLSearchParams({ screen: register ? "register" : "login", next: localePath(safeDestination(next), locale) });
     window.location.assign("/api/auth/oauth/" + provider + "?" + query.toString());
   }
@@ -150,6 +173,7 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
             >
               <GoogleMark />
               <span>{t("Continue with Google")}</span>
+              {lastMethod === "google" && <span className={authStyles.lastUsed}>{t("Last used")}</span>}
             </button>
             <button
               className={authStyles.socialButton}
@@ -160,6 +184,7 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
             >
               <GitHubMark />
               <span>{t("Continue with GitHub")}</span>
+              {lastMethod === "github" && <span className={authStyles.lastUsed}>{t("Last used")}</span>}
             </button>
           </div>
           {oauthFailure && <Status error>{oauthFailure}</Status>}
@@ -250,7 +275,10 @@ export function AuthForm({ register, next, embedded, oauthError }: { register?: 
           </>
         )}
         {failure && <Status error>{failure}</Status>}
-        <button className="button primary" type="submit" disabled={pending}>{pending ? t("Please wait…") : register && verificationStep ? t("Verify email") : title}</button>
+        <button className="button primary" type="submit" disabled={pending}>
+          {pending ? t("Please wait…") : register && verificationStep ? t("Verify email") : title}
+          {!pending && !(register && verificationStep) && lastMethod === "email" && <span className={authStyles.lastUsed}>{t("Last used")}</span>}
+        </button>
       </form>
       <p>{t(register ? "Already have an account?" : "New to vhouse?")}{" "}<Link className={styles.textLink} href={`${register ? "/login" : "/register"}${suffix}`}>{register ? t("Sign in") : t("Sign up")}</Link></p>
     </>

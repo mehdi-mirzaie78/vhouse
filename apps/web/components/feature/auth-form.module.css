@@ -11,6 +11,7 @@
 
 .socialButton {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -39,6 +40,18 @@
 .socialButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.lastUsed {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 650;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0.85;
 }
 
 .socialDivider {
