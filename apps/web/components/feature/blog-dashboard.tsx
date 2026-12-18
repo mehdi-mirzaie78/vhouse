@@ -78,12 +78,14 @@ export function StartRevision({ source }: { source: { articleId: string } | { re
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  async function start(clearProject = false) {
+  const [replaceLegacyVersion, setReplaceLegacyVersion] = useState<number>();
+  async function start(clearProject = false, version = replaceLegacyVersion) {
     setBusy(true);
+    setReplaceLegacyVersion(version);
     setError(undefined);
     try {
       const draft = await api<Submission>("/me/blogs", {
-        method: "POST", body: JSON.stringify(clearProject ? { ...source, projectSlug: "" } : source),
+        method: "POST", body: JSON.stringify({ ...source, replaceLegacyVersion: version, ...(clearProject && { projectSlug: "" }) }),
       });
       router.push(editPath(draft.id));
     } catch (cause) {
@@ -92,6 +94,16 @@ export function StartRevision({ source }: { source: { articleId: string } | { re
     }
   }
   if (isApiStatus(error, 401)) return <SignIn />;
+  if ("articleId" in source && error instanceof ApiError && error.status === 400 &&
+    (error.payload as { message?: string })?.message === "Unsupported legacy blog body.") {
+    return <PrivateResource<{ body: string; contentVersion: number }> path={`/me/blogs/articles/${encodeURIComponent(source.articleId)}/legacy`}>
+      {legacy => <div>
+        <Status error>{t("Unsupported formatting. Replacing it starts with a blank body.")}</Status>
+        <div className={styles.source} dir="auto">{legacy.body}</div>
+        <button type="button" className="button" onClick={() => start(false, legacy.contentVersion)}>{t("Replace unsupported text")}</button>
+      </div>}
+    </PrivateResource>;
+  }
   if (missingProject(error)) return <div>
     <Status error>{t("Linked project not found.")}</Status>
     <button type="button" className="button" onClick={() => start(true)}>{t("Continue without the project")}</button>

@@ -147,6 +147,8 @@ test('Member blog drafts', { timeout: 120000 }, async t => {
     const draft = await created.json();
     assert.equal(draft.body, body);
     assert.equal(draft.liveSlug, live.slug);
+    assert.equal(draft.audioUrl, live.audioUrl);
+    assert.deepEqual(draft.author, { name: 'draft-owner' });
     assert.equal(draft.baseVersion, 3);
     assert.equal((await save(draft.id, { revision: 1, body: 'Private changes' })).status, 200);
     const reopened = await (await create(source)).json();
@@ -164,6 +166,26 @@ test('Member blog drafts', { timeout: 120000 }, async t => {
     assert.equal((await save(current.id, { revision: 1, body: 'Revised again' })).status, 200);
     const previous = await (await request(owner.cookie, blogs + '/' + draft.id)).json();
     assert.equal(previous.body, 'Private changes');
+  });
+
+  await t.test('only the owner can inspect and explicitly replace unsupported source for the same article version', async () => {
+    const article = await db.article.create({ data: {
+      ...content, authorId: owner.id, slug: 'legacy-source', kind: 'blog', published: true,
+      body: '<b>Old post</b>', contentVersion: 3,
+    } });
+    const source = { articleId: article.id };
+    const blocked = await create(source);
+    assert.equal(blocked.status, 400);
+    assert.doesNotMatch(await blocked.text(), /Old post/);
+    const path = blogs + '/articles/' + article.id + '/legacy';
+    assert.equal((await request(other.cookie, path)).status, 404);
+    assert.deepEqual(await (await request(owner.cookie, path)).json(), { body: article.body, contentVersion: 3 });
+    const draft = await (await create({ ...source, replaceLegacyVersion: 3 })).json();
+    assert.equal(draft.body, '');
+    assert.equal(draft.baseVersion, 3);
+    assert.equal(draft.liveSlug, article.slug);
+    assert.equal((await create({ ...source, replaceLegacyVersion: 2 })).status, 409);
+    assert.deepEqual(await db.article.findUnique({ where: { id: article.id } }), article);
   });
 
   await t.test('owned unpublished blogs can be revised but other article kinds cannot', async () => {

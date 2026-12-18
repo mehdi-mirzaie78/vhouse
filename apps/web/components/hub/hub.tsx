@@ -1,5 +1,5 @@
 "use client";
-import dynamic from 'next/dynamic';
+import { ArticleBody, PlainArticle } from './article-reader';
 import Link from "../ui/locale-link";
 import { usePathname } from "../../lib/locale-navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -11,15 +11,6 @@ import { Page, Status, LoadError, isApiStatus, useResource } from '../feature/sh
 import type { Maker } from '../../lib/types';
 import { PostEditor } from '../feature/forms';
 import s from './hub.module.css';
-
-const ArticleBody = dynamic(() => import('./article-body')
-  .then(module => module.ArticleBody)
-  // Keep the article readable as escaped text if a reader chunk fails to load.
-  .catch(() => PlainArticle));
-
-function PlainArticle({ body }: { body: string }) {
-  return <article className={s.body} dir={textDirection(body)}>{body}</article>;
-}
 
 type Member = Maker & { id?: string; editor?: boolean; subscription?: {status: string; expiresAt: string} | null };
 type FeedPost = { id: string; title: string; body: string; kind: string; createdAt: string; maker: Maker; votes: number; voted: boolean; saved: boolean; featured: boolean; hidden?: boolean; replyCount: number; group?: {name:string;slug:string} | null; project?: {name:string;slug:string} | null };

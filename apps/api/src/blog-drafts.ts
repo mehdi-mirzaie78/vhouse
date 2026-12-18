@@ -25,7 +25,7 @@ const sourceId = text.min(1).max(100);
 const clearProject = z.literal('').optional();
 const createInput = z.union([
   draftFields.partial(),
-  z.strictObject({ articleId: sourceId, projectSlug: clearProject }),
+  z.strictObject({ articleId: sourceId, projectSlug: clearProject, replaceLegacyVersion: z.int().positive().optional() }),
   z.strictObject({ rejectedSubmissionId: sourceId, projectSlug: clearProject }),
 ]);
 const revisionInput = z.strictObject({ revision: z.int().positive() }, { error: 'Supply only the draft revision.' });
@@ -40,13 +40,17 @@ const summarySelect = {
   createdAt: true, updatedAt: true, submittedAt: true, decidedAt: true, decisionReason: true,
   article: { select: { authorId: true, kind: true, published: true, slug: true } },
 } satisfies Prisma.BlogSubmissionSelect;
-const detailSelect = { ...summarySelect, body: true } as const;
+const detailSelect = {
+  ...summarySelect, body: true, author: { select: { name: true } },
+  article: { select: { ...summarySelect.article.select, audioUrl: true } },
+} as const;
 type Summary = Prisma.BlogSubmissionGetPayload<{ select: typeof summarySelect }>;
 type Transaction = Prisma.TransactionClient;
 
 function memberView<T extends Summary>({ article, ...draft }: T, authorId: string) {
   const live = article?.authorId === authorId && article.kind === 'blog' && article.published;
-  return { ...draft, liveSlug: live ? article.slug : null };
+  const audioUrl = live && 'audioUrl' in article ? article.audioUrl : null;
+  return { ...draft, liveSlug: live ? article.slug : null, ...('body' in draft && { audioUrl }) };
 }
 
 export async function validateSubmission(tx: Transaction, draft: z.infer<typeof completeDraft>) {
@@ -111,6 +115,7 @@ async function createDraft(tx: Transaction, authorId: string, input: z.infer<typ
     return draft;
   }
   const { articleId, baseVersion, ...fields } = await copySource(tx, authorId, input);
+  if ('replaceLegacyVersion' in input && input.replaceLegacyVersion !== baseVersion) throw new ConflictException();
   if (articleId) {
     if ('rejectedSubmissionId' in input) {
       const target = await tx.article.findFirst({
@@ -131,6 +136,10 @@ async function createDraft(tx: Transaction, authorId: string, input: z.infer<typ
   }
   // A linked project may have been deleted since the original was written.
   if (input.projectSlug === '') fields.projectSlug = '';
+  if ('articleId' in input && !draftFields.shape.body.safeParse(fields.body).success) {
+    if (input.replaceLegacyVersion === undefined) throw new BadRequestException('Unsupported legacy blog body.');
+    fields.body = '';
+  }
   // Check the original without reformatting its Markdown.
   read(draftFields, fields);
   await checkProject(tx, fields.projectSlug);
@@ -157,6 +166,16 @@ export class BlogDraftsController {
       }),
     ]);
     return { items: rows.map(row => memberView(row, authorId)), articles };
+  }
+
+  @Get('articles/:id/legacy')
+  async legacy(@Req() request: Request, @Param('id') id: string) {
+    const { id: authorId } = await this.auth.require(request);
+    const article = await this.db.article.findFirst({
+      where: { id, authorId, kind: 'blog' }, select: { body: true, contentVersion: true },
+    });
+    if (!article || draftFields.shape.body.safeParse(article.body).success) throw new NotFoundException();
+    return article;
   }
 
   @Get(':id')
