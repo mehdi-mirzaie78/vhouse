@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import { ArrowUpRight, Bookmark, ChevronRight, CircleHelp, LayoutDashboard, MessageSquare, Pencil, Plus, UserRound } from "lucide-react";
+import { ArrowUpRight, Bookmark, ChevronRight, CircleHelp, LayoutDashboard, MessageSquare, Pencil, Plus, Rocket, UserRound } from "lucide-react";
 import Link from "../ui/locale-link";
 import { useRouter } from "../../lib/locale-navigation";
 import { useState } from "react";
@@ -63,6 +63,7 @@ export function ProfileHub() {
         <div className={styles.shortcuts}>
           {maker && <nav className={styles.group} aria-label={t("Builder account")}>
             <ProfileLink href="#dashboard" icon={LayoutDashboard}>{t("Builder dashboard")}</ProfileLink>
+            <ProfileLink href="/deployments" icon={Rocket}>{t("Deployments")}</ProfileLink>
             <ProfileLink href="/messages" icon={MessageSquare}>{t("Messages")}</ProfileLink>
             <ProfileLink href="/saved" icon={Bookmark}>{t("Saved posts")}</ProfileLink>
           </nav>}

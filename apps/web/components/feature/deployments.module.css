@@ -1,0 +1,52 @@
+.accountsSection { margin-block-end: 36px; }
+.accountsSection h2, .sectionHeading h2 { font-size: 1.2rem; margin: 0; }
+.note { color: var(--muted); font-size: .88rem; line-height: 1.8; margin-block: 8px 16px; }
+.accounts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.account { background: var(--surface); padding: 20px; border: 1px solid var(--line); border-radius: 16px; min-width: 0; }
+.accountTitle { display: flex; align-items: center; gap: 12px; }
+.accountTitle h3 { margin: 0; font-size: 1.1rem; }
+.account > p { color: var(--muted); overflow-wrap: anywhere; min-height: 24px; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.providerLink { display: inline-flex; gap: 8px; align-items: center; font-size: .85rem; margin-block-start: 16px; color: var(--cyan); }
+.projectSelect label { display: grid; gap: 8px; font-size: .9rem; }
+.projectSelect { max-width: 480px; margin-block-end: 24px; }
+.workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0,1.1fr); gap: 40px; align-items: start; }
+.setup, .services { min-width: 0; }
+.setup { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 24px; }
+.sectionHeading { display: flex; align-items: start; gap: 12px; margin-block-end: 24px; }
+.sectionHeading > div { flex: 1; min-width: 0; }
+.sectionHeading p { color: var(--muted); margin: 8px 0 0; font-size: .88rem; }
+.step { font-family: var(--mono); color: var(--lime); font-size: .8rem; padding-block-start: 4px; }
+.form { display: grid; gap: 16px; }
+.form label { display: grid; gap: 8px; font-size: .9rem; min-width: 0; }
+.form input, .form textarea { width: 100%; min-width: 0; border: 1px solid var(--control-line); border-radius: 10px; padding: 12px; background: var(--control-surface); color: var(--ink); font: inherit; }
+.form input { min-height: 44px; }
+.form textarea { resize: vertical; font-family: var(--mono); }
+.form small { color: var(--muted); font-size: .8rem; line-height: 1.7; }
+.advanced { border-block: 1px solid var(--line); padding-block: 16px; }
+.advanced summary { cursor: pointer; min-height: 44px; display: list-item; padding-block: 8px; }
+.advanced label { margin-block-start: 16px; }
+.target { padding: 24px 0; border-block-end: 1px solid var(--line); }
+.target:first-of-type { padding-block-start: 0; }
+.targetHeading { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.targetHeading h3 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
+.targetHeading > span { color: var(--muted); font-size: .8rem; font-family: var(--mono); }
+.source { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; margin-block: 12px 20px; }
+.history { list-style: none; padding: 0; margin-block: 20px 0; }
+.history li { border-inline-start: 2px solid var(--line); padding: 12px 16px; margin-block: 8px; }
+.runLine { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.runLine time { font-size: .75rem; color: var(--muted); }
+.badge { font-size: .8rem; display: inline-flex; align-items: center; gap: 8px; }
+.badge::before { content: ''; width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--muted); }
+.badge[data-status="succeeded"]::before { background: var(--lime); }
+.badge[data-status="building"]::before, .badge[data-status="submitting"]::before { background: var(--cyan); }
+.badge[data-status="failed"]::before, .badge[data-status="needs_attention"]::before { background: var(--orange); }
+.runError { font-size: .85rem; line-height: 1.8; color: var(--orange); }
+.runActions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-block-start: 12px; }
+.runActions a { color: var(--cyan); display: inline-flex; gap: 8px; align-items: center; font-size: .85rem; }
+.logs { margin-block-start: 16px; }
+.logs pre { background: var(--canvas); border: 1px solid var(--line); padding: 16px; border-radius: 8px; overflow: auto; max-height: 360px; white-space: pre-wrap; overflow-wrap: anywhere; font: .78rem/1.7 var(--mono); }
+.pagination { display: flex; gap: 12px; align-items: center; justify-content: flex-end; }
+.form :focus-visible, .logs :focus-visible { outline: 2px solid var(--action); outline-offset: 3px; }
+@media(max-width:1000px) { .workspace { grid-template-columns: 1fr; gap: 32px; } }
+@media(max-width:700px) { .accounts { grid-template-columns: 1fr; } .setup { padding: 16px; } .account { padding: 16px; } .targetHeading { align-items: flex-start; } }

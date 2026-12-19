@@ -101,6 +101,7 @@ function ProjectRow({ project, range }: { project: ProjectStats; range: Range })
         <div><dt>{t("Total votes")}</dt><dd>{formatNumber(project.votes)}</dd></div>
       </dl>
       <div className={styles.actions}>
+        <Link className="button" href={`/deployments?project=${encodeURIComponent(project.slug)}`}>{t("Deploy")}</Link>
         <Link className="button" href={`/submit?edit=${encodeURIComponent(project.slug)}`}
           aria-label={t("Edit {name}", { name: project.name })}>{t("Edit")}</Link>
         <Link className="button" href={`/community?tab=updates&project=${encodeURIComponent(project.slug)}`}

@@ -64,6 +64,7 @@ The browser suite uses a separate SQLite database and separate ports. See [verif
 - [Engineering](docs/ENGINEERING.md)
 - [Original Persian copy](docs/COPY.md)
 - [Verification](docs/VERIFICATION.md)
+- [Member deployments: Railway and Cloudflare](docs/MEMBER-DEPLOYMENTS.md)
 
 ## Docker
 

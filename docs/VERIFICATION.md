@@ -50,3 +50,11 @@ If a system proxy intercepts localhost, run local checks with proxy variables un
 Theme browser checks cover system preference changes, manual override persistence, returning to System, failed color detection, blocked storage, cross-tab synchronization, mobile layout, and keyboard focus return. The dark-only visual regression explicitly emulates a dark system preference.
 
 Light card regression checks also retain the active vote border and tinted background. The light palette uses darker hot indicators and a pale gold monthly-winner badge to keep status text readable.
+
+## Member deployments
+
+The deployment revision passed 28 bundled API tests, including OAuth state/session binding, all three connection code exchanges, ownership, encrypted token/config serialization, competing queue workers, both hosting adapters, refresh-token rotation, monitoring backoff and uncertain submissions. The standalone backend passed its build and 11 deployment checks. Provider HTTP responses were mocked; no real user hosting resources were created.
+
+Two Chromium deployment tests passed for Railway/Cloudflare setup, source and destination selection, deployment status, Persian guest state and English/Persian layout at 320px. Desktop and mobile screenshots were inspected. The additive PostgreSQL migration applied successfully to the existing local development database. OAuth credentials are not configured in the local environment, so live provider acceptance still requires operator-created OAuth applications as described in [Member deployments](MEMBER-DEPLOYMENTS.md).
+
+The 11 deployment checks also passed against a disposable PostgreSQL database using the production `SKIP LOCKED` claim path; the temporary database was removed afterwards. The API, Next.js web app and admin production builds passed.
