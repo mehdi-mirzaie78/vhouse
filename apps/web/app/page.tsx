@@ -53,7 +53,7 @@ export default async function Home() {
             <Link className={`button ${styles.agentHeroButton}`} href="/mcp"><SparkleIcon size={18} weight="fill" aria-hidden /><span>{t("Build with AI")}</span><bdi dir="ltr" className={styles.mcpTag}>MCP</bdi></Link>
           </div>
           <SocialLinks variant="hero" label={t("Social links")} telegramAction={t("Join the Telegram group now")} />
-          <a className={styles.heroLaunchLink} href="#launches">{t("This week's launches")} <ArrowDown size={16} aria-hidden /></a>
+          <a className={styles.heroLaunchLink} href="#launches">{t("Discover projects")} <ArrowDown size={16} aria-hidden /></a>
         </div>
         <div className={styles.heroArt}>
           <Orbit />

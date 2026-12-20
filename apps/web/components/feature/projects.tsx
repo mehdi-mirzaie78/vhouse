@@ -26,14 +26,14 @@ import { openLinkedPost, PostCard } from "./post-card";
 import { LoadError, Back, isApiStatus, MakerAvatar, normalizeSearch, OpenSourceBadge, Page, ProjectCard, StageChip, Status, Tags, useResource, Vote } from "./shared";
 import styles from "./feature.module.css";
 
-export function Projects({ initialQuery, initialStage }: { initialQuery: string; initialStage: string }) {
+export function Projects({ initialQuery, initialStage, initialSort = "votes" }: { initialQuery: string; initialStage: string; initialSort?: string }) {
   const { formatNumber } = useFormats();
   const t = useTranslator();
   const [attempt, setAttempt] = useState(0);
   const projects = useResource<Project[]>("/projects", attempt);
   const [query, setQuery] = useState(initialQuery);
   const [stage, setStage] = useState(initialStage);
-  const [sort, setSort] = useState("votes");
+  const [sort, setSort] = useState(initialSort);
   const [votes, setVotes] = useState<Record<string, { votes: number; voted: boolean }>>({});
 
   const rankedProjects = useMemo(() => (projects.data ?? []).map((project) => ({
@@ -52,6 +52,16 @@ export function Projects({ initialQuery, initialStage }: { initialQuery: string;
       ? (a, b) => Date.parse(b.updatedAt ?? b.createdAt) - Date.parse(a.updatedAt ?? a.createdAt)
       : (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }, [rankedProjects, query, sort, stage]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    for (const [key, value, fallback] of [["q", query.trim(), ""], ["stage", stage, ""], ["sort", sort, "votes"]] as const) {
+      if (value && value !== fallback) params.set(key, value);
+      else params.delete(key);
+    }
+    const search = params.toString();
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`);
+  }, [query, stage, sort]);
 
   return (
     <Page wide compact artwork="/sections/projects-v2.webp" title={t("Products")} description={t("Discover projects by Iranian builders and share your feedback.")} action={<Link href="/submit" className="button primary">{t("List a product")}</Link>}>
