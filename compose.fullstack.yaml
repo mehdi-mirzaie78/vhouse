@@ -38,6 +38,7 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       RESEND_FROM: ${RESEND_FROM:-}
       AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER:-}
+      BLOG_SUBMISSIONS_ENABLED: ${BLOG_SUBMISSIONS_ENABLED:-true}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:-}
       INTEGRATION_ENCRYPTION_KEY: ${INTEGRATION_ENCRYPTION_KEY:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -67,6 +68,7 @@ services:
     environment:
       API_ORIGIN: http://api:4000
       SITE_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN to the public site origin}
+      BLOG_SUBMISSIONS_ENABLED: ${BLOG_SUBMISSIONS_ENABLED:-true}
       GOOGLE_SITE_VERIFICATION: ${GOOGLE_SITE_VERIFICATION:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exitCode = 1; }).catch(() => { process.exitCode = 1; })"]
