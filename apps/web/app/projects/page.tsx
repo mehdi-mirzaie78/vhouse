@@ -9,9 +9,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("Products") };
 }
 
-export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; stage?: string | string[] }> }) {
-  const { q, stage } = await searchParams;
+export default async function ProjectsPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; stage?: string | string[]; sort?: string | string[] }> }) {
+  const { q, stage, sort } = await searchParams;
   const query = typeof q === "string" ? q : "";
   const initialStage = typeof stage === "string" && Object.hasOwn(stageLabels, stage) ? stage : "";
-  return <Projects key={JSON.stringify([query, initialStage])} initialQuery={query} initialStage={initialStage} />;
+  const initialSort = sort === "recent" || sort === "updated" ? sort : "votes";
+  return <Projects key={JSON.stringify([query, initialStage, initialSort])} initialQuery={query} initialStage={initialStage} initialSort={initialSort} />;
 }

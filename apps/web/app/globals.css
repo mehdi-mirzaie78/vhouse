@@ -1,7 +1,7 @@
 :root {
   color-scheme: dark;
   /* Widest a page grows on large screens; the header and every wide page share it. */
-  --page-max: 1560px;
+  --page-max: 1200px;
   --canvas: #090a0c;
   --surface: #111317;
   --line: #25282e;

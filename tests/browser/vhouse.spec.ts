@@ -13,7 +13,7 @@ test("discover a launch and find its maker with command search", async ({ page }
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "vhouse home" })).toHaveText("vhouse.");
   await expect(page.locator("html")).toHaveAttribute("dir", "ltr");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Build together.");
-  await expect(page.getByRole("heading", { name: "This week's launches" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Discover projects" })).toBeVisible();
   await expect(page.locator('a[href="/projects/hamnevesht"]').first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect(hydrationWarnings).toEqual([]);
@@ -267,11 +267,10 @@ test("long project text stays within a 320px viewport", async ({ page }) => {
   const { slug } = await launch.json();
 
   await page.goto("/#launches");
-  await page.getByRole("combobox", { name: "Sort projects" }).click();
-  await page.getByRole("option", { name: "Newest" }).click();
-  await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+  const newLaunches = page.getByRole("region", { name: "Just launched" });
+  await expect(newLaunches.getByRole("heading", { name, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
-  await page.getByRole("link", { name: `View ${name}`, exact: true }).click();
+  await newLaunches.getByRole("link", { name: `View ${name}`, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${slug}$`));
   await expect(page.getByText(tagline, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

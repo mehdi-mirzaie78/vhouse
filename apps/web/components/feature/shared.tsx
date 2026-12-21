@@ -291,14 +291,14 @@ export function ProjectCard({ project, rank, hot, weekly, monthlyWinner, heading
   hot?: boolean;
   weekly?: boolean;
   monthlyWinner?: boolean;
-  headingLevel?: 2 | 3;
+  headingLevel?: 2 | 3 | 4;
   onVote?: (result: { votes: number; voted: boolean }) => void;
 }) {
   const t = useTranslator();
   const [localVote, setLocalVote] = useState<{ votes: number; voted: boolean }>();
   const current = localVote ? { ...project, ...localVote } : project;
   const href = `/projects/${project.slug}`;
-  const Title = (headingLevel ?? (weekly ? 3 : 2)) === 3 ? "h3" : "h2";
+  const Title = `h${headingLevel ?? (weekly ? 3 : 2)}` as "h2" | "h3" | "h4";
 
   return (
     <article className={`${styles.card} ${rankStyles.rankedCard}`}

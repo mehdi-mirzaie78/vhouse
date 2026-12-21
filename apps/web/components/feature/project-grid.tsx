@@ -6,11 +6,10 @@ import type { Project } from "../../lib/types";
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import styles from "./feature.module.css";
 
-const pageSize = 12;
-
-export function ProjectGrid({ projects, renderCard }: {
+export function ProjectGrid({ projects, renderCard, pageSize = 12 }: {
   projects: Project[];
   renderCard: (project: Project) => ReactNode;
+  pageSize?: number;
 }) {
   const t = useTranslator();
   const { formatNumber } = useFormats();
