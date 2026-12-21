@@ -45,3 +45,7 @@ Start the frontend's dev Compose afterwards and open http://localhost:3100. This
 Production: copy `docker.env.example` to `docker.env`, configure it, then run `docker compose --env-file docker.env up --build -d`. The canonical `compose.yaml` waits for database health and successful migrations. API and PostgreSQL are private; the frontend's production Compose joins `vhouse-production`. `docker-compose.yml` is an equivalent compatibility entry point. Production and development have separate database volumes.
 
 After changing dependencies, run `docker compose -f docker-compose.dev.yml run --rm --no-deps api npm ci` and restart the API. Stop without deleting data using `docker compose -f docker-compose.dev.yml down`. Full instructions: [frontend Docker guide](https://github.com/vhouse-community/vhouse/blob/main/docs/DOCKER.md).
+
+## Member deployments
+
+The API supports user-owned Railway and Cloudflare hosting connections for the V-House deployment interface. See [setup, migrations, worker operation and live acceptance checks](docs/MEMBER-DEPLOYMENTS.md).
