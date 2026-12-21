@@ -4,12 +4,12 @@ The frontend and API run from this checkout in one Compose project so their rout
 
 ## Local development
 
-Start both checkouts in dependency order and verify the frontend API proxy:
+Start the services in dependency order and verify the frontend API proxy:
 
 ```sh
 ./scripts/docker-dev.sh up
 ./scripts/docker-dev.sh status
-# Stop only these two projects, preserving volumes:
+# Stop only this project, preserving volumes:
 ./scripts/docker-dev.sh down
 ```
 
@@ -45,7 +45,7 @@ After a schema/migration change, restart the API so it regenerates the PostgreSQ
 ```sh
 docker compose -f docker-compose.dev.yml ps
 docker compose -f docker-compose.dev.yml logs --tail=80
-# In each repository; stop containers and preserve data:
+# Stop this project and preserve data:
 docker compose -f docker-compose.dev.yml down
 ```
 
@@ -53,26 +53,16 @@ docker compose -f docker-compose.dev.yml down
 
 ## Production-style images
 
-Copy `vhouse-backend/docker.env.example` to `docker.env` and set a random URL-safe database password, the frontend origin, and the cookie policy for that origin. Keep the environment file private.
+Use the single full-stack Compose project for the API, migrations, frontend, admin panel, PostgreSQL and Caddy:
 
 ```sh
-cd /home/tgp-dev/Documents/vhouse-backend
-docker compose --env-file docker.env up --build -d
-
-cd /home/tgp-dev/Documents/vhouse
-docker compose up --build -d
+cp deploy/.env.example deploy/.env
+chmod 600 deploy/.env
+# Fill deployment values, including the database password and public origin.
+docker compose --env-file deploy/.env up --build -d
 ```
 
-`compose.yaml` is the canonical production file in each repo; `docker-compose.yml` includes it for compatibility. Production and development use different projects, networks and database volumes. Both frontend modes default to port 3100, so stop the development frontend first or choose a different `WEB_PORT` and matching `APP_ORIGIN`.
-
-The standalone API production Compose keeps PostgreSQL and API ports private, waits for database health, and runs migrations before API startup. Put an HTTPS reverse proxy in front of the frontend for a public deployment. The previously existing self-contained frontend + API + PostgreSQL + Caddy deployment remains available as `compose.fullstack.yaml`; see `DEPLOYMENT.md` for those commands.
-
-To rebuild only the current frontend production image without replacing local dev:
-
-```sh
-cd /home/tgp-dev/Documents/vhouse
-docker compose build web
-```
+`compose.yaml` includes `compose.fullstack.yaml`; `docker-compose.yml` remains a compatibility entry point. Production and development use different project names and database volumes. PostgreSQL and the API remain on the internal network; Caddy exposes HTTPS. See [production configuration and backups](DEPLOYMENT.md).
 
 ## Runtime checks
 

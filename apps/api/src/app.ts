@@ -1,4 +1,9 @@
 import { ContentCoverController } from "./content-covers";
+import { DeploymentsController } from "./deployments/controller";
+import { DeploymentsService } from "./deployments/service";
+import { DeploymentConnections } from "./deployments/connections";
+import { HostingHttp } from "./deployments/http";
+import { HostingAdapters, RailwayAdapter, CloudflareAdapter } from "./deployments/providers";
 import { Controller, Get, Inject, Module, ServiceUnavailableException } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { json, type Application, type NextFunction, type Request, type Response } from "express";
@@ -42,9 +47,9 @@ class HealthController {
 @Module({
   controllers: [
     BlogDraftsController, BlogImageReadController, BlogImageUploadController,
-    AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
+    DeploymentsController, AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
   ],
-  providers: [Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
+  providers: [DeploymentsService, DeploymentConnections, HostingHttp, HostingAdapters, RailwayAdapter, CloudflareAdapter, Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
 })
 class AppModule {}
 

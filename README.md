@@ -6,7 +6,7 @@ vhouse is a community for independent makers. The interface is in English and su
 
 The project is **vhouse** in T3 Code. Its source is on [GitHub](https://github.com/vhouse-community/vhouse). See [AGENTS.md](AGENTS.md) for a guide to working in the repository.
 
-The [standalone API repository](https://github.com/vhouse-community/vhouse-backend) can run independently. To use it with the web app, set the API's `APP_ORIGIN` to the web app's exact origin and set the web app's `API_ORIGIN` to the API address.
+This repository contains the complete project: `apps/api` (NestJS, Prisma and migrations), `apps/web` (Next.js), `apps/admin` (Vite admin panel), and shared deployment tooling in `deploy/` and `scripts/`. Production builds every service from the same commit. See [the backend migration record](docs/BACKEND-MIGRATION.md) for preserved history and branch mappings.
 
 ## What vhouse is for
 

@@ -1,27 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 2 || ! $1 =~ ^[0-9a-f]{40}$ || ! $2 =~ ^[0-9a-f]{40}$ ]]; then
-  echo "Usage: release.sh <approved-web-sha> <approved-api-sha>" >&2
+if [[ $# != 1 || ! $1 =~ ^[0-9a-f]{40}$ ]]; then
+  echo "Usage: release.sh <approved-monorepo-sha>" >&2
   exit 2
 fi
 
 # Read the entire release before commands can consume stdin over SSH.
 release() {
-  home=/opt/vhouse
-  exec 9>"$home/release.lock"
+  release_home=/opt/vhouse
+  exec 9>"$release_home/release.lock"
   flock -w 60 9 || { echo "Another release holds the production lock." >&2; exit 1; }
 
-  web="$home/web"
-  backend="$home/backend"
-  export VHOUSE_BACKEND_DIR="$backend"
+  web="$release_home/web"
   compose=(docker compose --parallel 1 --project-name vhouse --project-directory "$web"
-    --env-file "$home/production.env" -f "$web/compose.fullstack.yaml"
+    --env-file "$release_home/production.env" -f "$web/compose.fullstack.yaml"
     -f "$web/deploy/compose.production.yaml")
 
   web_rev=$1
-  api_rev=$2
-  release="$web_rev $api_rev"
+  release="$web_rev"
 
   verify_main() {
     local repo=$1 revision=$2
@@ -33,9 +30,8 @@ release() {
   }
 
   verify_main "$web" "$web_rev"
-  verify_main "$backend" "$api_rev"
 
-  if [[ -f "$home/deployed" && $(<"$home/deployed") == "$release" ]]; then
+  if [[ -f "$release_home/deployed" && $(<"$release_home/deployed") == "$release" ]]; then
     printf "Already deployed %s\n" "$release"
     exit 0
   fi
@@ -53,18 +49,16 @@ release() {
   }
 
   preserve_local_changes "$web" "$web_rev"
-  preserve_local_changes "$backend" "$api_rev"
 
   git -C "$web" checkout -q --detach "$web_rev"
-  git -C "$backend" checkout -q --detach "$api_rev"
   VHOUSE_EDGE_CONFIG_HASH=$(cat "$web/deploy/Caddyfile.ip" "$web/deploy/vhouse-routes.caddy" | sha256sum | cut -d " " -f 1)
   export VHOUSE_EDGE_CONFIG_HASH
   "${compose[@]}" config --quiet
   "${compose[@]}" build migrate api web admin
   if "${compose[@]}" exec -T postgres pg_isready -q; then
     umask 077
-    install -d -m 0700 "$home/backups"
-    backup=$(mktemp "$home/backups/pre-release-$(date -u +%Y%m%dT%H%M%S)-XXXXXXXX")
+    install -d -m 0700 "$release_home/backups"
+    backup=$(mktemp "$release_home/backups/pre-release-$(date -u +%Y%m%dT%H%M%S)-XXXXXXXX")
     if ! "${compose[@]}" exec -T postgres pg_dump -U vhouse -Fc vhouse > "$backup"; then
       rm -f -- "$backup"
       exit 1
@@ -76,8 +70,8 @@ release() {
     --resolve "$site:443:127.0.0.1" "https://$site/api/health" >/dev/null
   curl -fsS --max-time 8 --retry 8 --retry-delay 3 --retry-all-errors \
     --resolve "$site:443:127.0.0.1" "https://$site/admin/" >/dev/null
-  printf "%s\n" "$release" > "$home/deployed.tmp"
-  mv "$home/deployed.tmp" "$home/deployed"
+  printf "%s\n" "$release" > "$release_home/deployed.tmp"
+  mv "$release_home/deployed.tmp" "$release_home/deployed"
   printf "Deployed %s\n" "$release"
 }
 

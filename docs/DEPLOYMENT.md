@@ -4,7 +4,7 @@ Use a Linux server with Docker Engine and Docker Compose. Point the production h
 
 ## GitHub Actions production release
 
-The **Deploy production** workflow prepares a release after frontend CI passes on `main`. For a backend-only release, wait for backend CI and select **Run workflow** on `main` in the frontend repository. The workflow records both commit SHAs in its summary. The production reviewer checks them and selects **Review deployments** to approve the deploy job. If either `main` advances before deployment starts on the host, start a new run to review the new revisions.
+The **Deploy production** workflow prepares a release after monorepo CI passes on `main`, or through **Run workflow**. CI verifies the API, frontend and admin panel together. The workflow records one commit SHA for every service. The production reviewer selects **Review deployments** to approve the deploy job. If `main` advances before deployment starts on the host, start a new run to review the new revision.
 
 The deploy job targets the existing `vhouse` Compose project. Configure the `production` GitHub environment to allow only `main`, require a reviewer, and disable administrator bypass. Add these environment settings:
 
@@ -15,13 +15,13 @@ The deploy job targets the existing `vhouse` Compose project. Configure the `pro
 | Secret | `DEPLOY_SSH_KEY` | Dedicated private SSH key authorized for the deploy user |
 | Secret | `DEPLOY_SSH_KNOWN_HOSTS` | SSH host key entry verified against the server |
 
-The host uses `/opt/vhouse/web` and `/opt/vhouse/backend` for the two Git checkouts and `/opt/vhouse/production.env` for Compose settings. The environment file supplies the database password, public origin, and `VHOUSE_CADDYFILE` path. Keep Git fetch credentials and production configuration on the host.
+The host uses one Git checkout at `/opt/vhouse/web` (including `apps/api`) and `/opt/vhouse/production.env` for Compose settings. The environment file supplies the database password, public origin, and `VHOUSE_CADDYFILE` path. Keep Git fetch credentials and production configuration on the host.
 
-Install `deploy/authorized-release.sh` as root at `/usr/local/sbin/vhouse-approved-release` with mode `0755`. Give the deploy account passwordless sudo permission for just this command with zero arguments. Prefix the SSH public key entry with `restrict,command="sudo -n /usr/local/sbin/vhouse-approved-release"`. This key can submit revisions to the release command over stdin. The command runs the release script from the verified frontend commit.
+Install `deploy/authorized-release.sh` as root at `/usr/local/sbin/vhouse-approved-release` with mode `0755`. Give the deploy account passwordless sudo permission for just this command with zero arguments. Prefix the SSH public key entry with `restrict,command="sudo -n /usr/local/sbin/vhouse-approved-release"`. This key submits one monorepo commit SHA to the release command over stdin. The command runs the release script from the verified monorepo commit.
 
 Disable `vhouse-release.timer` and any other scheduler that invokes the old release script before switching to GitHub Actions, so every release goes through approval. The job builds the images, backs up the running database, applies checked-in migrations, and checks the public HTTPS health endpoint.
 
-If either host checkout carries local edits, `deploy/release.sh` stashes them with a timestamped message before checking out the approved revisions, so an approved release is not blocked by a dirty working tree. Review the stash on the host afterwards and drop it when the edits are not needed.
+If the host checkout carries local edits, `deploy/release.sh` stashes them with a timestamped message before checking out the approved revisions, so an approved release is not blocked by a dirty working tree. Review the stash on the host afterwards and drop it when the edits are not needed.
 
 ## Configure and start
 
@@ -101,4 +101,8 @@ Update both Prisma schemas when changing the data model and check in the Postgre
 
 ## OAuth for the bundled MCP API
 
-The MCP integration requires the API from this checkout and the OAuth, draft and API-key migrations. Generate production OAuth signing/cookie keys with `scripts/oauth-keys.mjs` into a private file, load `OAUTH_JWKS` and `OAUTH_COOKIE_KEYS` into the API environment, and preserve the well-known discovery routes. API keys use the same MCP endpoint and standard bearer header. The standalone backend deployment described above needs the same implementation before it can serve MCP. See [MCP production setup](MCP.md#production-setup).
+The MCP integration requires the API from this checkout and the OAuth, draft and API-key migrations. Generate production OAuth signing/cookie keys with `scripts/oauth-keys.mjs` into a private file, load `OAUTH_JWKS` and `OAUTH_COOKIE_KEYS` into the API environment, and preserve the well-known discovery routes. API keys use the same MCP endpoint and standard bearer header. See [MCP production setup](MCP.md#production-setup).
+
+## Repository consolidation
+
+The former backend repository is incorporated into `apps/api`. All services build with the repository root as their Docker context; `deploy/compose.production.yaml` only overrides edge configuration. No backend Git checkout or `VHOUSE_BACKEND_DIR` is required. Install the current `deploy/authorized-release.sh` on the host when upgrading from the former two-SHA release gateway. Keep the Compose project name `vhouse`, the existing environment file and database volumes unchanged. See [the migration record](BACKEND-MIGRATION.md).

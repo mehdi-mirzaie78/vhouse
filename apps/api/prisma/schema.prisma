@@ -38,6 +38,9 @@ enum EventKind {
 }
 
 model User {
+  deploymentConnections DeploymentConnection[]
+  deploymentOAuthStates DeploymentOAuthState[]
+  deploymentTargets DeploymentTarget[]
   agentDrafts AgentDraft[]
   agentApiKeys AgentApiKey[]
   id           String    @id @default(cuid())
@@ -122,6 +125,7 @@ model EmailVerification {
 }
 
 model Project {
+  deploymentTargets DeploymentTarget[]
   id          String    @id @default(cuid())
   slug        String    @unique
   name        String
@@ -654,4 +658,80 @@ model ContentCover {
   articleId String?  @unique
   tool      Tool?    @relation(fields: [toolId], references: [id], onDelete: Cascade)
   article   Article? @relation(fields: [articleId], references: [id], onDelete: Cascade)
+}
+
+// User-owned hosting accounts. Tokens are never returned by API serializers.
+model DeploymentConnection {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider         String
+  externalId       String
+  label            String
+  encryptedTokens  String
+  expiresAt        DateTime?
+  refreshOwner     String?
+  refreshUntil     DateTime?
+  revision         Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, provider])
+}
+
+model DeploymentOAuthState {
+  stateHash        String   @id
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider         String
+  sessionHash      String
+  encryptedVerifier String
+  returnPath       String
+  expiresAt        DateTime
+
+  @@index([expiresAt])
+  @@index([userId, provider])
+}
+
+model DeploymentTarget {
+  id              String   @id @default(cuid())
+  projectId       String
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider        String
+  name            String
+  repository      String
+  branch          String
+  hostingAccountId String
+  encryptedConfig String
+  remote          Json
+  activeRunId     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  runs            DeploymentRun[]
+
+  @@index([userId, projectId, createdAt])
+}
+
+model DeploymentRun {
+  id              String   @id @default(cuid())
+  targetId        String
+  target          DeploymentTarget @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  requestKey      String
+  status          String   @default("queued")
+  externalId      String?
+  url             String?
+  errorCode       String?
+  leaseOwner      String?
+  leaseUntil      DateTime?
+  nextPollAt      DateTime @default(now())
+  pollFailures    Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  finishedAt      DateTime?
+
+  @@unique([targetId, requestKey])
+  @@index([status, nextPollAt, leaseUntil])
+  @@index([targetId, createdAt])
 }

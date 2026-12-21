@@ -36,7 +36,7 @@ The ten seeded projects include seven original mock screenshot previews across w
 
 ## Starter collaboration checks
 
-`apps/api/test/starter.test.ts` exercises authenticated profile edits, safe public contact URLs, invalid collaboration statuses and oversized skills, public profile readback and contact removal, idea/building projects without links, and link requirements for later stages. API test fixtures create their empty SQLite file before `prisma db push` to support the installed Prisma engine. The standalone backend has the equivalent test.
+`apps/api/test/starter.test.ts` exercises authenticated profile edits, safe public contact URLs, invalid collaboration statuses and oversized skills, public profile readback and contact removal, idea/building projects without links, and link requirements for later stages. API test fixtures create their empty SQLite file before `prisma db push` to support the installed Prisma engine.
 
 ## Select and UI regression checks
 
@@ -63,4 +63,4 @@ Install the root and admin dependencies and run `npx playwright install chromium
 
 The review suite starts the web app on port 4300, the API on 4400 and an isolated admin panel on 4500. It also starts a second API on a free loopback port to verify that existing reviews and public reads work with submissions disabled. It uses fictional accounts and makes real writes.
 
-To verify PostgreSQL, set `VHOUSE_REVIEW_POSTGRES` to the connection URL of a new, empty, disposable database on `127.0.0.1` named `vhouse_review_<suffix>`. The suite applies migrations, generates the PostgreSQL client and seeds this database. Discard the database after the run. Set `VHOUSE_REVIEW_API_DIR` to a standalone backend checkout with its dependencies installed to test that implementation instead of `apps/api`. Run `npm test` in the selected API checkout to regenerate its SQLite client before local SQLite work.
+To verify PostgreSQL, set `VHOUSE_REVIEW_POSTGRES` to the connection URL of a new, empty, disposable database on `127.0.0.1` named `vhouse_review_<suffix>`. The suite applies migrations, generates the PostgreSQL client and seeds this database. Discard the database after the run. Run `npm run test:api` from the repository root to regenerate the SQLite client before local SQLite work.

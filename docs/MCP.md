@@ -67,7 +67,7 @@ For your own blog, `admin_save_article` with explicit `published: true` records 
 
 ## Production setup
 
-The MCP and project-delete implementations are kept in both **this checkout's `apps/api`** and the standalone `vhouse-backend` checkout. Keep their API and OAuth changes aligned when deploying either configuration. `docker-compose.dev.yml` uses the bundled API. For a self-contained production deployment, use `compose.fullstack.yaml` with this checkout's API.
+The MCP and project-delete implementations live in **`apps/api`** in this repository. `docker-compose.dev.yml` uses the bundled API. For a self-contained production deployment, use `compose.fullstack.yaml` with this checkout's API.
 
 1. Apply `20261205000000_agent_oauth_drafts`, `20261205000001_agent_request_fingerprint` and `20261205000002_agent_api_keys` with the normal migration command.
 2. Generate production keys outside the repository: `node scripts/oauth-keys.mjs /private/path/oauth.env`. The helper creates the file with mode 0600 and refuses to overwrite an existing file.

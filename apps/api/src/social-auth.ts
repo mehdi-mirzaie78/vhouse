@@ -9,11 +9,13 @@ import { Auth } from "./auth";
 import { Database, isConflict } from "./database";
 
 type Provider = "google" | "github";
+type Screen = "login" | "register";
 type OAuthState = {
   state: string;
   verifier: string;
   nonce: string;
   next: string;
+  screen: Screen;
   expiresAt: number;
 };
 
@@ -24,6 +26,7 @@ const oauthStateSchema = z.object({
   verifier: z.string().min(43),
   nonce: z.string().min(32),
   next: z.string(),
+  screen: z.enum(["login", "register"]),
   expiresAt: z.number().int(),
 });
 
@@ -137,12 +140,13 @@ export class SocialAuthController {
     @Res() response: Response,
   ) {
     const rawProvider = Array.isArray(request.params.provider) ? request.params.provider[0] : request.params.provider;
-    if (!isProvider(rawProvider)) return response.redirect(302, this.failureUrl("provider_unavailable", "/profile"));
+    if (!isProvider(rawProvider)) return response.redirect(302, this.failureUrl("login", "provider_unavailable", "/profile"));
     const provider = rawProvider;
+    const screen: Screen = request.query.screen === "register" ? "register" : "login";
     const next = safeNext(request.query.next);
     const settings = providerSettings(provider);
     if (!settings.clientId || !settings.clientSecret || !stateSecret(provider)) {
-      return response.redirect(302, this.failureUrl("provider_unavailable", next));
+      return response.redirect(302, this.failureUrl(screen, "provider_unavailable", next));
     }
 
     const state: OAuthState = {
@@ -150,6 +154,7 @@ export class SocialAuthController {
       verifier: randomBytes(32).toString("base64url"),
       nonce: randomBytes(32).toString("base64url"),
       next,
+      screen,
       expiresAt: Date.now() + stateMaxAge,
     };
     const challenge = createHash("sha256").update(state.verifier).digest("base64url");
@@ -178,20 +183,21 @@ export class SocialAuthController {
     @Res() response: Response,
   ) {
     const rawProvider = Array.isArray(request.params.provider) ? request.params.provider[0] : request.params.provider;
-    if (!isProvider(rawProvider)) return response.redirect(302, this.failureUrl("oauth_failed", "/profile"));
+    if (!isProvider(rawProvider)) return response.redirect(302, this.failureUrl("login", "oauth_failed", "/profile"));
     const provider = rawProvider;
     const clearState = () => response.clearCookie(stateCookieName(provider), cookieBase());
     const state = readState(request.cookies?.[stateCookieName(provider)], provider);
     const returnedState = typeof request.query.state === "string" ? request.query.state : "";
     const code = typeof request.query.code === "string" ? request.query.code : "";
+    const screen = state?.screen ?? "login";
     const next = state?.next ?? "/profile";
     if (request.query.error) {
       clearState();
-      return response.redirect(302, this.failureUrl("provider_cancelled", next));
+      return response.redirect(302, this.failureUrl(screen, "provider_cancelled", next));
     }
     if (!state || !returnedState || returnedState !== state.state || !code) {
       clearState();
-      return response.redirect(302, this.failureUrl("oauth_failed", next));
+      return response.redirect(302, this.failureUrl(screen, "oauth_failed", next));
     }
 
     try {
@@ -206,7 +212,7 @@ export class SocialAuthController {
       Logger.warn(`OAuth callback failed for ${provider}: ${error instanceof Error ? error.message : "unknown error"}`);
       clearState();
       const code = error instanceof ConflictException ? "email_conflict" : "oauth_failed";
-      return response.redirect(302, this.failureUrl(code, next));
+      return response.redirect(302, this.failureUrl(screen, code, next));
     }
   }
 
@@ -346,8 +352,8 @@ export class SocialAuthController {
     throw new Error("Could not create an account for this provider.");
   }
 
-  private failureUrl(error: string, next: string) {
-    const target = new URL("/login", publicOrigin());
+  private failureUrl(screen: Screen, error: string, next: string) {
+    const target = new URL(screen === "register" ? "/register" : "/login", publicOrigin());
     target.searchParams.set("oauthError", error);
     if (next !== "/profile") target.searchParams.set("next", next);
     return target.toString();

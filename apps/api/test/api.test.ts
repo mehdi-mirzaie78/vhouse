@@ -91,7 +91,9 @@ test("vhouse API stores accounts, projects, votes, posts and browser-day totals"
   assert.equal(saved.images[0].kind, "mobile");
   const path = `/projects/${saved.slug}`;
 
-  const edited = await request(path, "PATCH", { ...project, stage: "beta", images: [{ id: saved.images[0].id }] }, ownerCookie);
+  const edited = await request(path, "PATCH", {
+    ...project, stage: "beta", images: [{ id: saved.images[0].id, kind: "mobile" }], monthlyEstimates,
+  }, ownerCookie);
   assert.equal(edited.status, 200);
   const updatedProject = await edited.json();
   assert.equal(updatedProject.stage, "beta");

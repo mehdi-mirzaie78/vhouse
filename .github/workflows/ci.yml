@@ -31,6 +31,8 @@ jobs:
       - run: cd apps/web && bun run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+      - name: Build API
+        run: npm run build -w @vhouse/api
       - name: Run API tests
         run: npm run test:api
       - name: Run web unit tests
