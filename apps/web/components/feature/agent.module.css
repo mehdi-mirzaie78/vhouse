@@ -77,7 +77,8 @@
 
 .capabilities { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); align-items:center; gap:16px 24px; padding:20px clamp(16px,3vw,28px); border:1px solid var(--line); border-inline-start:2px solid var(--lime); border-radius:8px; }
 .capabilities h2 { font-size:1rem; }
-.capabilities > div { display:flex; align-items:start; gap:8px; }
+.capabilities > div { display:flex; align-items:start; gap:8px; min-width:0; }
+.capabilities > div:nth-of-type(3) { grid-column:1/-1; }
 .capabilities svg { color:var(--lime); flex:none; }
 .capabilities p { margin:0; font-size:.83rem; line-height:1.65; color:var(--muted); }
 

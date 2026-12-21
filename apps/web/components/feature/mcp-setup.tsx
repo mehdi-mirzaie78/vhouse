@@ -15,7 +15,7 @@ import s from './agent.module.css';
 type Connection = { id: string; name: string; expiresAt: string | null };
 export type AgentDraft = { id: string; kind: string; status: string; agentName?: string; payload: Record<string, unknown>; revision: number; expiresAt: string; createdAt: string; result?: { url?: string } | null };
 const taskGroups: { heading: string; icon: LucideIcon; tasks: AgentTask[] }[] = [
-  { heading: 'Projects', icon: FolderOpen, tasks: ['my_projects', 'project'] },
+  { heading: 'Projects', icon: FolderOpen, tasks: ['my_projects', 'project', 'deployment'] },
   { heading: 'Project changes', icon: FilePenLine, tasks: ['project_update', 'project_delete'] },
   { heading: 'Profile', icon: UserRound, tasks: ['profile'] },
 ];
@@ -161,7 +161,7 @@ export function McpSetup({ task }: { task?: string }) {
             <h3><span className={s.promptIcon}><Icon size={19} strokeWidth={1.7} aria-hidden /></span>{t(heading)}</h3>
             <div className={s.promptRows}>
               {tasks.map(key => {
-                const prompt = endpoint ? agentSetupPrompt(key, new URL(`/mcp?task=${key}`, endpoint).href, t) : '';
+                const prompt = endpoint ? agentSetupPrompt(key, endpoint, t) : '';
                 return <div key={key} className={s.promptRow} data-selected={task && selectedKey === key ? '' : undefined}>
                   <div><h4>{t(agentTasks[key].title)}</h4><p dir="auto">{t(agentTasks[key].prompt)}</p></div>
                   <CopyButton value={prompt} label="Copy request" accessibleLabel={t('Copy request for {name}', { name: t(agentTasks[key].title) })} iconOnly />

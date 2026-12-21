@@ -10,8 +10,13 @@ import { publicOrigin } from './agent-oauth';
 import { fallbackHarnesses, fallbackModels } from './catalog';
 import type { Prisma } from './generated/prisma/client';
 
+import { DeploymentConnections } from './deployments/connections';
+import { HostingError } from './deployments/http';
+import { deploymentReview, reviewServices, enqueueReviewedDeployment } from './deployments/review';
+
 const id = z.string().min(1).max(120);
 export const actionSchemas = {
+  deployment: deploymentReview,
   project: projectInput,
   project_update: z.object({ slug: id, project: projectInput }),
   project_delete: z.object({ slug: id }),
@@ -48,12 +53,27 @@ function suggestedAiStack({ clientName, model }: ProjectPreparation) {
 
 @Injectable()
 export class AgentActions {
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(@Inject(Database) private readonly db: Database, @Inject(DeploymentConnections) private readonly deploymentConnections: DeploymentConnections) {}
+
+  private async deploymentPreflight(userId: string, payload: unknown) {
+    const targets = await reviewServices(this.db, userId, payload);
+    try {
+      for (const provider of new Set(['github', ...targets.map(target => target.provider)])) {
+        await this.deploymentConnections.token(userId, provider as 'github' | 'railway' | 'cloudflare');
+      }
+    } catch (error) {
+      if (error instanceof HostingError) throw new ConflictException(error.code === 'reconnect_required'
+        ? 'Reconnect your hosting account in V-House before reviewing this deployment.'
+        : 'Hosting connection unavailable. Check your connection in V-House and try again.');
+      throw error;
+    }
+  }
 
   validate(kind: ActionKind, payload: unknown) { read(actionSchemas[kind] as z.ZodType, payload); }
 
   async prepare(userId: string, clientId: string, kind: ActionKind, payload: unknown, key: string, preparation?: ProjectPreparation) {
     this.validate(kind, payload);
+    if (kind === 'deployment') await this.deploymentPreflight(userId, payload);
     let storedPayload = payload;
     if (kind === 'project' && preparation) {
       const project = payload as Record<string, unknown>;
@@ -136,6 +156,8 @@ export class AgentActions {
   }
 
   async confirm(userId: string, draftId: string, revision: number) {
+    const candidate = await this.db.agentDraft.findFirst({where:{id:draftId,userId,status:'pending',revision,expiresAt:{gt:new Date()}}});
+    if (candidate?.kind === 'deployment') await this.deploymentPreflight(userId,candidate.payload);
     return this.db.$transaction(async tx => {
       const draft = await tx.agentDraft.findFirst({ where: { id: draftId, userId } });
       if (!draft) throw new NotFoundException();
@@ -145,14 +167,14 @@ export class AgentActions {
       if (!claimed.count) throw new ConflictException('The draft changed. Refresh and review it again.');
       // Existing controller behavior is reused within the SAME transaction as confirmation.
       const db = new Proxy(tx, { get(target, prop) { if (prop === '$transaction') return async (work: ((db: unknown)=>unknown) | Promise<unknown>[]) => typeof work === 'function' ? work(db) : Promise.all(work); return Reflect.get(target, prop); } }) as unknown as Database;
-      const result = await this.execute(db, userId, draft.kind as ActionKind, draft.payload);
+      const result = await this.execute(db, userId, draft.kind as ActionKind, draft.payload, draft.id);
       const saved = inputJson(result ?? { ok:true });
       await tx.agentDraft.update({ where: { id: draftId }, data: { status: 'published', result: saved } });
       return saved;
     }, { timeout: 15000 });
   }
 
-  private async execute(db: Database, userId: string, kind: ActionKind, payload: unknown) {
+  private async execute(db: Database, userId: string, kind: ActionKind, payload: unknown, draftId: string) {
     const user = await db.user.findUniqueOrThrow({ where: { id:userId }, select: { id:true,...makerSelect } });
     const auth = Object.assign(Object.create(Auth.prototype) as Auth, { current: async () => user, require: async () => user });
     const req = {} as Request;
@@ -161,6 +183,7 @@ export class AgentActions {
     const data = payload as Record<string,unknown>;
     const target = (key:string) => read(id,data[key]);
     switch (kind) {
+      case 'deployment': return enqueueReviewedDeployment(db, userId, payload, draftId);
       case 'project': { const p = await projects.createForMaker(payload,user);return { url:`/projects/${p.slug}`,slug:p.slug }; }
       case 'project_update': { const p=await projects.update(target('slug'),data.project,req);return {url:`/projects/${p.slug}`,slug:p.slug}; }
       case 'project_delete': {

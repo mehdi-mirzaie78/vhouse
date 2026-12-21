@@ -8,7 +8,7 @@ import { Auth } from './auth';
 import { RbacService } from './rbac';
 import type { Prisma } from './generated/prisma/client';
 
-export const agentScopes = ['vhouse:manage'];
+export const agentScopes = ['vhouse:manage', 'vhouse:deploy'];
 export const publicOrigin = () => new URL(process.env.APP_ORIGIN ?? 'http://localhost:3000').origin;
 export const mcpResource = () => `${publicOrigin()}/api/mcp`;
 export const oauthIssuer = () => `${publicOrigin()}/api/oauth`;
@@ -224,6 +224,7 @@ export class AgentOAuth {
     const requested = new Set(String(details.params.scope ?? '').split(' '));
     const permissions = [
       ['vhouse:manage', t('Read and prepare changes only for your own projects and profile. Changes require your review on vhouse.', 'خواندن و آماده‌سازی تغییرات فقط برای پروژه‌ها و پروفایل خودتان. تغییرات در وی‌هاوس به تأیید شما نیاز دارند.')],
+      ['vhouse:deploy', t('Read your deployment status, inspect authorized repositories and configure hosting services. Starting builds requires your confirmation in V-House and may consume hosting credits.', 'خواندن وضعیت دیپلوی، بررسی مخزن‌های مجاز و تنظیم سرویس‌های میزبانی خودتان. شروع ساخت به تأیید شما در وی‌هاوس نیاز دارد و ممکن است اعتبار میزبانی مصرف کند.')],
       ['offline_access', t('Keep the connection through a refresh token until you revoke it.', 'حفظ اتصال با توکن تمدید تا زمانی که دسترسی را لغو کنید.')],
     ].filter(([scope]) => requested.has(scope));
     const adminScopeBanner = access?.canUseAdminMcp

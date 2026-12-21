@@ -19,11 +19,12 @@ test("mobile profile tab and launch jump support keyboard navigation", async ({ 
   await tabs.getByRole("link", { name: "Projects" }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(tabs.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
-  const profile = tabs.getByRole("link", { name: "Profile" });
+  await tabs.getByRole("button", { name: "More navigation" }).click();
+  const profile = page.getByRole("dialog").getByRole("link", { name: "Profile", exact: true });
   await profile.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(profile).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("button", { name: "More navigation" })).toHaveAttribute("data-selected", "");
   const signIn = page.getByRole("main").getByRole("link", { name: "Sign in", exact: true });
   await expect(signIn).toBeVisible();
   await signIn.click();
@@ -31,7 +32,7 @@ test("mobile profile tab and launch jump support keyboard navigation", async ({ 
   await expect(tabs).toHaveCount(0);
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(profile).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("button", { name: "More navigation" })).toHaveAttribute("data-selected", "");
 });
 
 test("mobile navigation moves the indicator while the destination is loading", async ({ page }) => {

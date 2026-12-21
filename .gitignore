@@ -21,3 +21,5 @@ apps/api/src/generated/
 .next-community-build
 
 .next-mcp-build/
+
+.next-preview/

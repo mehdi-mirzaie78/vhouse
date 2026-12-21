@@ -9,9 +9,11 @@ const command = z.string().trim().max(1000);
 export const repositoryName = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/).max(200).refine(v => v.split("/").every(part => part !== "." && part !== ".."));
 export const branchName = z.string().min(1).max(200).refine(v => !/[\s\x00-\x1f\x7f~^:?*\[\\]/.test(v) && !v.includes("..") && !v.startsWith("-") && !v.endsWith("/"));
 export const targetConfig = z.object({
+  serviceRole: z.enum(["fullstack", "web", "api"]).default("fullstack"),
   rootDirectory: z.string().max(200).default("/").refine(v => /^\/?[A-Za-z0-9_./-]*$/.test(v) && !v.split("/").includes("..")),
   buildCommand: command.default(""),
   startCommand: command.default(""),
+  healthcheckPath: z.string().max(200).regex(/^\/[A-Za-z0-9_./-]*$/).optional(),
   variables: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(5000)).default({}).refine(v => Object.keys(v).length <= 50),
   railwayProjectId: identifier.optional(),
   railwayEnvironmentId: identifier.optional(),

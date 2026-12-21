@@ -47,6 +47,7 @@ test("deployment setup selects a GitHub repository and both hosting destinations
   await select("Railway project", "Personal project");
   await select("Environment", "production");
   await page.getByRole("button", { name: "Add service", exact: true }).click();
+  await page.getByText("Advanced service actions", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Deploy", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Deploy", exact: true }).click();
   await expect(page.getByText("Building", { exact: true })).toBeVisible();

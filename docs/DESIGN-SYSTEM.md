@@ -58,3 +58,9 @@ Discovery toolbars stack their search box above two columns of filters on narrow
 ## Color themes
 
 The header Appearance menu offers System (default), Light, and Dark. System follows `prefers-color-scheme` changes, with dark as the fallback when detection fails. Explicit choices persist under `vhouse:theme` in localStorage and synchronize between tabs. System removes that override. A synchronous head script applies the resolved theme before paint; shared color tokens and component overrides cover both palettes without recoloring product media.
+
+## Compact global navigation
+
+Desktop navigation keeps Home, Products, Explore, Community and Deployments on one row. The More button opens a searchable section directory grouped by discovery, building/launching and personal workspace. Mobile uses five destinations: Home, Products, Discuss, Deployments and More; directory destinations mark More as selected. Top-level MCP, tools and account pages retain the dock. Detail pages retain the back bar and have a More button alongside Search, so the directory remains reachable without showing a crowded dock on every detail view. At 380px and below, the directory uses one column to preserve readable labels. Escape closes it immediately, including from a populated search field, and restores focus to its trigger.
+
+The shared native dialog traps keyboard focus, closes with Escape/backdrop/selection, restores focus, and closes when crossing the desktop/mobile breakpoint. Section names and links are translated and localized. The directory uses existing surface/action tokens, 44px minimum link targets, a two-column grouped layout and safe-area-aware mobile placement. Navigation preferences and section search stay in the directory. Deployment remains a direct route in both desktop and mobile primary navigation.

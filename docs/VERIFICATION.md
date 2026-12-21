@@ -58,3 +58,19 @@ The deployment revision passed 28 bundled API tests, including OAuth state/sessi
 Two Chromium deployment tests passed for Railway/Cloudflare setup, source and destination selection, deployment status, Persian guest state and English/Persian layout at 320px. Desktop and mobile screenshots were inspected. The additive PostgreSQL migration applied successfully to the existing local development database. OAuth credentials are not configured in the local environment, so live provider acceptance still requires operator-created OAuth applications as described in [Member deployments](MEMBER-DEPLOYMENTS.md).
 
 The 11 deployment checks also passed against a disposable PostgreSQL database using the production `SKIP LOCKED` claim path; the temporary database was removed afterwards. The API, Next.js web app and admin production builds passed.
+
+## Local navigation performance — 2026-12-20
+
+The existing Webpack dev server was compiling routes during navigation: `/mcp` took 33.4s in a sampled log, with 30.6s attributed to compilation. Other first navigation requests took 19–33s. The web container used approximately 7.0GiB RAM. Forced file polling was also enabled.
+
+Added a local production-preview mode with an isolated `.next-preview` volume and build-failure fallback to development. The active local frontend now serves the optimized build on port 3100. Development defaults to Turbopack without forced polling. Package import optimization covers the Phosphor and Radix barrels. The web health check now requests a static icon instead of repeatedly rendering the homepage.
+
+The complete Next.js production build and TypeScript validation passed. Immediately after startup, a complete unauthenticated HTML response for `/mcp` took 588ms; repeated responses took 37, 43 and 30ms. `/deployments`, `/projects`, `/community` and `/tools` took 60, 71, 52 and 39ms respectively, all HTTP 200. These are local HTTP response timings, not browser paint metrics. The web container used 116MiB after those requests. Actual browser navigation from MCP to the projects list and back rendered the expected content without route compilation. OAuth/private API responses were not cached to obtain these gains.
+
+## Compact navigation — 2026-12-20
+
+Deployment is a direct desktop and mobile primary destination. Desktop secondary routes and mobile overflow share a searchable native-dialog directory, with localized groups and keyboard focus restoration. Mobile uses five slots and includes More on detail back bars. Added browser regression cases for 320, 390, 900 and 1440px, and updated the previous Profile/Explore dock assumptions to use More.
+
+The optimized web build and TypeScript validation passed. After browser access was restored, real Chrome checks covered Persian mobile layouts at 320 and 390 CSS pixels, desktop navigation at 900 and 1440 CSS pixels, direct deployment navigation, searchable Persian/English section labels, empty results, current-page markers, Escape dismissal and focus restoration, and the More control on the mobile draft-list back bar. At narrow widths the directory uses one column. Escape closes the directory even when the native search input has text. Missing Persian Ideas/Dashboard labels were filled in.
+
+An authenticated English MCP check also exposed the optional admin-permissions notice expanding the automatic first grid column and squeezing the two other permissions. The admin notice now spans the entire permissions grid. After rebuilding, the 1440px authenticated page had equal document client/scroll widths of 1426px and balanced permissions columns (approximately 124/566/566px); Escape with a populated empty-results query closed the dialog and restored focus. The source Playwright regression files were not run as a suite in this pass; the checks above used the connected Chrome browser.

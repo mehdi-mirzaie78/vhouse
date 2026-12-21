@@ -1,0 +1,13 @@
+# Local production build on the same origin; API/database remain the dev services.
+# Use npm run preview:local to build before switching. Return with npm run dev:web:local.
+services:
+  web:
+    command: ["npm", "run", "start", "-w", "@vhouse/web", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+    environment:
+      NODE_ENV: production
+      VHOUSE_DIST_DIR: .next-preview
+      WATCHPACK_POLLING: "false"
+    volumes:
+      - web_preview:/app/apps/web/.next-preview
+volumes:
+  web_preview:

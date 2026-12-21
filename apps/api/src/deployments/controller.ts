@@ -1,11 +1,14 @@
 import { ArgumentsHost, BadRequestException, Body, Catch, Controller, Delete, ExceptionFilter, Get, Inject, Param, Post, Query, Req, Res, UseFilters } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { AgentActions } from "../agent-actions";
 import { Auth } from "../auth";
-import { connectionProvider, hostProvider, repositoryName } from "./contracts";
+import { connectionProvider, hostProvider, repositoryName, branchName } from "./contracts";
 import { DeploymentConnections } from "./connections";
 import { HostingError } from "./http";
 import { DeploymentsService } from "./service";
+
+import { inspectRepository } from "./inspect";
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
@@ -27,7 +30,7 @@ class HostingExceptionFilter implements ExceptionFilter {
 @Controller("deployments")
 @UseFilters(HostingExceptionFilter)
 export class DeploymentsController {
-  constructor(@Inject(Auth) readonly auth: Auth, @Inject(DeploymentConnections) readonly connections: DeploymentConnections, @Inject(DeploymentsService) readonly service: DeploymentsService) {}
+  constructor(@Inject(Auth) readonly auth: Auth, @Inject(DeploymentConnections) readonly connections: DeploymentConnections, @Inject(DeploymentsService) readonly service: DeploymentsService, @Inject(AgentActions) readonly actions: AgentActions) {}
   @Get()
   async overview(@Req() req: Request) { return this.service.overview((await this.auth.require(req)).id); }
 
@@ -56,6 +59,16 @@ export class DeploymentsController {
   @Get("destinations/:provider")
   async destinations(@Req() req: Request, @Param("provider") provider: string, @Query("accountId") account?: string, @Query("page") p?: string) {
     return this.service.destinations((await this.auth.require(req)).id, parse(hostProvider, provider), account ? parse(z.string().regex(/^[a-f0-9]{32}$/), account) : undefined, page(p));
+  }
+  @Get("inspect")
+  async inspect(@Req() req: Request, @Query("repository") repository: string, @Query("branch") branch: string) {
+    return inspectRepository(this.connections, (await this.auth.require(req)).id, parse(repositoryName, repository), parse(branchName, branch));
+  }
+  @Post("review")
+  async review(@Req() req: Request, @Body() body: unknown) {
+    const user = await this.auth.require(req);
+    const input = parse(z.object({ projectId: z.string(), targetIds: z.array(z.string()), requestKey: z.string().uuid() }), body);
+    return this.actions.prepare(user.id, "vhouse-deployment-ui", "deployment", { projectId: input.projectId, targetIds: input.targetIds }, input.requestKey);
   }
   @Post("targets")
   async target(@Req() req: Request, @Body() body: unknown) { return this.service.add((await this.auth.require(req)).id, body); }

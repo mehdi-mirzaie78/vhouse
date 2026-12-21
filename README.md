@@ -69,3 +69,9 @@ The browser suite uses a separate SQLite database and separate ports. See [verif
 ## Docker
 
 For hot reload with the API bundled in this checkout, run `./scripts/docker-dev.sh up`. Open http://localhost:3100; API health is http://localhost:4200/health. Containers use a separate persistent PostgreSQL development database, not the host SQLite database. See [Docker workflows](docs/DOCKER.md) for demo fixtures, dependency updates, and production setup. The previous all-in-one deployment is preserved in `compose.fullstack.yaml`.
+
+### Fast local browsing
+
+Use `npm run preview:local` when reviewing the product in the browser. It builds the frontend once, then serves the optimized build on the existing local origin (normally `http://127.0.0.1:3100`). Only the web container is switched; the API, accounts, OAuth callbacks and database stay on the local stack. The preview has its own build volume, separate from the development cache. If compilation fails, the script restores the development frontend.
+
+Preview mode does not hot-reload source edits. Run `npm run preview:local` again after changes, or use `npm run dev:web:local` to return to hot reload. The dev container uses Turbopack; file polling is off by default on Linux and can be enabled explicitly with `WATCHPACK_POLLING=true` when filesystem events are unavailable. The web health check reads a small static asset instead of rendering the homepage every 15 seconds.

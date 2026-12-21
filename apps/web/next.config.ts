@@ -12,6 +12,7 @@ const config: NextConfig = {
   allowedDevOrigins: ["127.0.0.1", "0.0.0.0"],
   experimental: {
     cpus: 2,
+    optimizePackageImports: ["@phosphor-icons/react", "@phosphor-icons/react/dist/ssr", "radix-ui"],
     // Disk caching stalls hot reloads on the local Docker volume; opt in on faster disks.
     turbopackFileSystemCacheForDev: process.env.VHOUSE_DEV_DISK_CACHE === "1",
   },

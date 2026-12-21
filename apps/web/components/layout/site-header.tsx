@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import { ChatsCircleIcon, CompassIcon, FilmStripIcon, HouseIcon, NewspaperIcon, PlugsConnectedIcon, WrenchIcon } from "@phosphor-icons/react";
-import { Plus, Search, UserRound } from "lucide-react";
+import { ChatsCircleIcon, CompassIcon, HouseIcon, FilmStripIcon } from "@phosphor-icons/react";
+import { Plus, Search, UserRound, Rocket } from "lucide-react";
 import Image from "next/image";
 import Link from "../ui/locale-link";
 import { usePathname } from "../../lib/locale-navigation";
@@ -14,6 +14,7 @@ import { LanguageSwitcher } from "./language-switcher";
 import { Brand } from "./brand";
 import { CommandSearch } from "./command-search";
 import { MobileNavigation, tabRoutes } from "./mobile-navigation";
+import { NavigationMore } from "./navigation-more";
 import { AppBar } from "./app-bar";
 
 const links = [
@@ -21,8 +22,7 @@ const links = [
   { href: "/projects", label: "Products", icon: CompassIcon },
   { href: "/explore", label: "Explore", icon: FilmStripIcon },
   { href: "/community", label: "Community", icon: ChatsCircleIcon },
-  { href: "/tools", label: "Tools", icon: WrenchIcon },
-  { href: "/blog", label: "Blog", icon: NewspaperIcon },
+  { href: "/deployments", label: "Deployments", icon: Rocket },
 ];
 
 export function SiteHeader() {
@@ -84,9 +84,7 @@ export function SiteHeader() {
           <Brand />
           <nav aria-label={t("Main navigation")} className="site-nav">
             {navigation}
-            <Link className="header-agent-link" href="/mcp" aria-current={path === "/mcp" ? "page" : path.startsWith("/mcp/") ? "location" : undefined}>
-              <PlugsConnectedIcon size={17} aria-hidden />MCP
-            </Link>
+            <NavigationMore path={path} selected={!links.some(link => path === link.href || (link.href !== "/" && path.startsWith(`${link.href}/`)))} onSearch={() => setSearch(true)} />
           </nav>
           <div className="header-actions">
             <div className="header-tools">

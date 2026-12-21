@@ -3,6 +3,8 @@
 import { CaretLeftIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useRouter } from "../../lib/locale-navigation";
 import { useEffect, useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { NavigationMore } from "./navigation-more";
 import { useTranslator } from "../ui/locale-provider";
 
 const sections: [prefix: string, parent: string][] = [
@@ -53,6 +55,7 @@ export function AppBar({ path, canGoBack, onSearch }: { path: string; canGoBack:
       <button type="button" className="app-bar-button" aria-label={t("Search")} aria-haspopup="dialog" onClick={onSearch}>
         <MagnifyingGlassIcon size={21} weight="bold" aria-hidden />
       </button>
+      <NavigationMore path={path} className="app-bar-button" onSearch={onSearch}><MoreHorizontal size={22} aria-hidden /></NavigationMore>
     </div>
   );
 }

@@ -8,12 +8,13 @@ import Link from "../ui/locale-link";
 import { FilterSelect } from "../ui/select";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { isApiStatus, LoadError, Page, Status, useResource } from "./shared";
+import { agentSetupPrompt } from "../../lib/agent-tasks";
 import css from "./deployments.module.css";
 
 type Host = "railway" | "cloudflare";
 type Provider = Host | "github";
 type Run = { id: string; status: string; url: string | null; errorCode: string | null; createdAt: string };
-type Target = { id: string; projectId: string; name: string; provider: Host; repository: string; branch: string; activeRunId: string | null; runs: Run[] };
+type Target = { serviceRole?: "fullstack" | "web" | "api"; id: string; projectId: string; name: string; provider: Host; repository: string; branch: string; activeRunId: string | null; runs: Run[] };
 type Overview = {
   connections: Array<{ provider: Provider; configured: boolean; connection: { label: string } | null; installUrl: string | null }>;
   projects: Array<{ id: string; name: string; slug: string; repositoryUrl: string | null }>;
@@ -25,7 +26,14 @@ type RailwayProject = Named & { environments: Named[] };
 const providerName = { github: "GitHub", railway: "Railway", cloudflare: "Cloudflare" };
 const statusNames: Record<string, string> = { queued: "Queued", submitting: "Preparing deployment", building: "Building", succeeded: "Live", failed: "Failed", needs_attention: "Needs attention" };
 const failureNames: Record<string, string> = {
+  railway_repository_access_required: "Authorize the Railway GitHub App for this repository in Railway's account settings, then deploy again. Reconnecting V-House alone does not grant Railway repository access.",
+  railway_service_limit_reached: "Railway's current plan cannot provision more resources for this account. Upgrade the Railway plan or free up resources in Railway, then retry the deployment.",
+  railway_workspace_required: "Select an existing Railway project and environment when your account has multiple workspaces or no workspace access.",
+  oauth_invalid_scope: "The hosting connection requests permissions that are not registered for this OAuth app. Contact the V-House administrator.",
+  oauth_invalid_request: "The hosting provider rejected the OAuth request. Check the app callback and configuration.",
+  oauth_provider_rejected: "The hosting provider rejected authorization. Check the account and OAuth app configuration.",
   reconnect_required: "Reconnect your hosting account to continue.",
+  provider_network_blocked: "The hosting provider blocked requests from the V-House server network. Contact the provider to allow this server before reconnecting.",
   provider_permission_required: "Your hosting account needs permission to access this resource.",
   hosting_account_changed: "Reconnect the original hosting account for this service.",
   worker_name_in_use: "That Worker name is already in use. Choose a new name.",
@@ -97,6 +105,7 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
       {connectionResult && <Status error={connectionResult !== "connected"}>{t(connectionResult === "connected" ? "Account connected. You can now configure a deployment." : connectionResult === "cancelled" ? "Connection cancelled. Your existing connections are unchanged." : failureName(connectionResult) || "Could not connect the account. Start again from V-House.")}</Status>}
       {message && <Status error>{t(message)}</Status>}
       {error && <LoadError onRetry={() => setAttempt(v => v + 1)}>{t("Could not refresh deployments. Your form has been kept.")}</LoadError>}
+      <DeploymentWelcome projectName={selectedProject?.name ?? ""} repositoryUrl={selectedProject?.repositoryUrl ?? ""} />
       <section aria-labelledby="hosting-accounts" className={css.accountsSection}>
         <h2 id="hosting-accounts">{t("Connected accounts")}</h2>
         <p className={css.note}>{t("Applications run on your own hosting account. Usage limits and charges belong to that account.")}</p>
@@ -114,6 +123,7 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
       </section>
       {data.projects.length ? <>
         <div className={css.projectSelect}><DeploymentSelect variant="field" label={t("Project")} value={projectId} onChange={setProjectId} options={data.projects.map(project => [project.id, project.name])} /></div>
+        <ApplicationLaunch key={projectId} projectId={projectId} targets={data.targets.filter(target => target.projectId === projectId)} />
         <div className={css.workspace}>
           <section aria-labelledby="new-service" className={css.setup}>
             <div className={css.sectionHeading}><span className={css.step}>01</span><div><h2 id="new-service">{t("Add a deployment service")}</h2><p>{t("Connect a repository to a hosting destination.")}</p></div></div>
@@ -124,17 +134,12 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
             {data.targets.filter(target => target.projectId === projectId).map(target => <article className={css.target} key={target.id}>
               <div className={css.targetHeading}><h3><bdi>{target.name}</bdi></h3><span>{providerName[target.provider]}</span></div>
               <p className={css.source} dir="ltr"><Github aria-hidden size={14} />{target.repository}<span> / </span>{target.branch}</p>
-              <div className={css.actions}><button type="button" className="button primary" disabled={Boolean(target.activeRunId) || Boolean(busy)} onClick={() => deploy(target)}><Rocket aria-hidden size={16} />{t(target.activeRunId ? "Deployment in progress" : "Deploy")}</button>
+              <details className={css.pastRuns}><summary>{t("Advanced service actions")}</summary><div className={css.actions}><button type="button" className="button" disabled={Boolean(target.activeRunId) || Boolean(busy)} onClick={() => deploy(target)}><Rocket aria-hidden size={16} />{t(target.activeRunId ? "Deployment in progress" : "Deploy")}</button>
               <button type="button" className="button" disabled={Boolean(target.activeRunId) || Boolean(busy)} onClick={() => {
                 if (window.confirm(t("Remove this service from V-House? Its hosted application will keep running."))) void act(target.id, () => api(`/deployments/targets/${target.id}`, { method: "DELETE" }));
-              }}>{t("Remove connection")}</button></div>
+              }}>{t("Remove connection")}</button></div></details>
               {!target.runs.length && <p className={css.note}>{t("Ready to deploy. No hosting resources are created until you press Deploy.")}</p>}
-              <ol className={css.history}>{target.runs.map(run => <li key={run.id}>
-                <div className={css.runLine}><span className={css.badge} data-status={run.status}>{t(statusNames[run.status] ?? "Needs attention")}</span><time dateTime={run.createdAt}>{new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(run.createdAt))}</time></div>
-                {run.errorCode && <p className={css.runError}>{t(failureName(run.errorCode) || "Check the hosting dashboard and logs before deploying again.")}</p>}
-                <div className={css.runActions}>{run.url && <a href={run.url} target="_blank" rel="noreferrer">{t("Open application")}<ArrowUpRight aria-hidden size={14} /></a>}<button type="button" className="button" onClick={() => setLogRun(value => value === run.id ? "" : run.id)} aria-expanded={logRun === run.id}><Terminal aria-hidden size={14} />{t("Build logs")}</button></div>
-                {logRun === run.id && <BuildLogs runId={run.id} />}
-              </li>)}</ol>
+              <DeploymentHistory runs={target.runs} locale={locale} logRun={logRun} onToggleLogs={id=>setLogRun(value=>value===id?"":id)} />
             </article>)}
             {!data.targets.some(target => target.projectId === projectId) && <Status>{t("No deployment services yet. Add your first service to get started.")}</Status>}
           </section>
@@ -146,7 +151,13 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
 
 function DeploymentForm({ projectId, projectName, connections, onAdded }: { projectId: string; projectName: string; connections: Overview["connections"]; onAdded: () => void }) {
   const t = useTranslator();
-  const [provider, setProvider] = useState<Host>(connections.find(item => item.provider === "railway")?.connection ? "railway" : "cloudflare");
+  const [provider, setProvider] = useState<Host>("railway");
+  const [serviceRole, setServiceRole] = useState("fullstack");
+  const [inspection, setInspection] = useState<{fullStackDetected:boolean;components:Array<{name:string;role:string;rootDirectory:string;buildCommand:string;startCommand:string;framework:string}>}>();
+  const [inspecting, setInspecting] = useState(false);
+  const [rootDirectory,setRootDirectory]=useState("/");
+  const [buildCommand,setBuildCommand]=useState("");
+  const [startCommand,setStartCommand]=useState("");
   const [installation, setInstallation] = useState("");
   const [installationPage, setInstallationPage] = useState(1);
   const [repoPage, setRepoPage] = useState(1);
@@ -170,7 +181,7 @@ function DeploymentForm({ projectId, projectName, connections, onAdded }: { proj
   const dataError = installations.error || repos.error || branches.error || destinations.error || tokens.error;
   useEffect(() => { if (installations.data?.items.length === 1) setInstallation(String(installations.data.items[0].id)); }, [installations.data]);
   function chooseRepository(value: string) {
-    setRepository(value); setBranchPage(1);
+    setRepository(value); setBranchPage(1); setInspection(undefined);
     setBranch(repos.data?.items.find(repo => repo.fullName === value)?.defaultBranch ?? "");
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -188,7 +199,8 @@ function DeploymentForm({ projectId, projectName, connections, onAdded }: { proj
         variables[line.slice(0, index).trim()] = line.slice(index + 1);
       }
       await api("/deployments/targets", { method: "POST", body: JSON.stringify({ projectId, provider, name: String(fields.get("name")), repository, installationId: Number(installation), branch,
-        config: { rootDirectory: String(fields.get("rootDirectory") || "/"), buildCommand: String(fields.get("buildCommand") || ""), startCommand: String(fields.get("startCommand") || ""), variables,
+        config: { serviceRole, rootDirectory: String(fields.get("rootDirectory") || "/"), buildCommand: String(fields.get("buildCommand") || ""), startCommand: String(fields.get("startCommand") || ""), variables,
+          ...(provider === "railway" && fields.get("healthcheckPath") ? { healthcheckPath: String(fields.get("healthcheckPath")) } : {}),
           ...(provider === "railway" ? destination && destination !== "new" ? { railwayProjectId: destination, railwayEnvironmentId: environment } : {} : { cloudflareAccountId: destination, cloudflareWorkerName: String(fields.get("workerName")), cloudflareBuildTokenId: buildToken }),
         },
       }) });
@@ -198,10 +210,21 @@ function DeploymentForm({ projectId, projectName, connections, onAdded }: { proj
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setSaving(false); }
   }
+  async function inspect() {
+    setInspecting(true); setError("");
+    try { setInspection(await api(`/deployments/inspect?repository=${encodeURIComponent(repository)}&branch=${encodeURIComponent(branch)}`)); }
+    catch (reason) { setError(errorMessage(reason)); }
+    finally { setInspecting(false); }
+  }
+  function useComponent(component: NonNullable<typeof inspection>["components"][number]) {
+    setServiceRole(component.role === "application" ? "fullstack" : component.role === "unknown" ? "fullstack" : component.role);
+    setRootDirectory(component.rootDirectory); setBuildCommand(component.buildCommand); setStartCommand(component.startCommand);
+  }
   return <form className={css.form} onSubmit={submit}>
     {error && <Status error>{t(error)}</Status>}
     {Boolean(dataError) && <LoadError onRetry={() => setAttempt(v => v + 1)}>{t(errorMessage(dataError))}</LoadError>}
     <DeploymentSelect variant="field" label={t("Hosting service")} value={provider} onChange={value => { setProvider(value as Host); setDestination(""); setEnvironment(""); setBuildToken(""); setAccountPage(1); }} options={[["railway", "Railway"], ["cloudflare", "Cloudflare"]]} />
+    <p className={css.providerAdvice}>{t(provider === "railway" ? "Recommended for a complete application: website, API and database in your own Railway account." : "Cloudflare is for compatible Workers apps. For a separate backend, include its API service in the application deployment below.")}</p>
     {!connected ? <Status>{t("Connect this hosting account above to continue.")}</Status> : <>
       <label>{t("Service name")}<input name="name" defaultValue={projectName} required maxLength={80} /></label>
       <DeploymentSelect variant="field" name="installation" required label={t("GitHub account or organization")} value={installation} onChange={value => { setInstallation(value); setRepoPage(1); chooseRepository(""); }} options={[["", t("Choose an account")], ...(installations.data?.items ?? []).map(item => [String(item.id), item.name] as const)]} />
@@ -209,8 +232,11 @@ function DeploymentForm({ projectId, projectName, connections, onAdded }: { proj
       {installations.data && !installations.data.items.length && <p className={css.note}>{t("Install the V-House GitHub App on your repositories using the link above, then refresh.")}</p>}
       <DeploymentSelect variant="field" name="repository" required disabled={!installation || !repos.data} label={t("GitHub repository")} value={repository} onChange={chooseRepository} options={[["", t("Choose a repository")], ...(repos.data?.items ?? []).map(repo => [repo.fullName, repo.fullName] as const)]} />
       <Pagination page={repoPage} hasMore={repos.data?.hasMore} onChange={value => { setRepoPage(value); chooseRepository(""); }} />
-      <DeploymentSelect variant="field" name="branch" required disabled={!repository || !branches.data} label={t("Branch")} value={branch} onChange={setBranch} options={[["", t("Choose a branch")], ...[...new Set([branch, ...(branches.data?.items ?? [])].filter(Boolean))].map(value => [value, value] as const)]} />
+      <DeploymentSelect variant="field" name="branch" required disabled={!repository || !branches.data} label={t("Branch")} value={branch} onChange={value => { setBranch(value); setInspection(undefined); }} options={[["", t("Choose a branch")], ...[...new Set([branch, ...(branches.data?.items ?? [])].filter(Boolean))].map(value => [value, value] as const)]} />
       <Pagination page={branchPage} hasMore={branches.data?.hasMore} onChange={setBranchPage} />
+      <button className="button" type="button" disabled={!repository || !branch || inspecting} onClick={() => void inspect()}>{t(inspecting ? "Checking project…" : "Detect project settings")}</button>
+      {inspection && <div className={css.inspection} role="status"><strong>{t(inspection.fullStackDetected ? "Application components found" : "A little more information is needed")}</strong><p>{t("We read project manifests only. Review database access and required secrets before deploying.")}</p>{inspection.components.map((component,index) => <button className="button" type="button" key={index} onClick={() => useComponent(component)}>{t("Use settings")}: <bdi>{component.framework} · {component.rootDirectory}</bdi></button>)}</div>}
+      <DeploymentSelect variant="field" label={t("What does this service run?")} value={serviceRole} onChange={setServiceRole} options={[["fullstack",t("Full application (website and backend)")],["web",t("Website only — pair with an API")],["api",t("Backend API — pair with a website")]]} />
       {provider === "railway" ? <>
         <DeploymentSelect variant="field" required name="destination" label={t("Railway project")} value={destination} onChange={value => { setDestination(value); setEnvironment(""); }} options={[["", t("Choose a project")], ["new", t("Create a new Railway project")], ...(destinations.data?.projects ?? []).map(project => [project.id, project.name] as const)]} />
         {selectedProject && <DeploymentSelect variant="field" required name="environment" label={t("Environment")} value={environment} onChange={setEnvironment} options={[["", t("Choose an environment")], ...selectedProject.environments.map(item => [item.id, item.name] as const)]} />}
@@ -219,13 +245,15 @@ function DeploymentForm({ projectId, projectName, connections, onAdded }: { proj
         <DeploymentSelect variant="field" required name="destination" label={t("Cloudflare account")} value={destination} onChange={value => { setDestination(value); setBuildToken(""); }} options={[["", t("Choose an account")], ...(destinations.data?.accounts ?? []).map(item => [item.id, item.name] as const)]} />
         <Pagination page={accountPage} hasMore={destinations.data?.hasMore} onChange={value => { setAccountPage(value); setDestination(""); setBuildToken(""); }} />
         <label>{t("New Worker name")}<input name="workerName" aria-label={t("New Worker name")} aria-describedby="deployment-worker-help" dir="ltr" required pattern="[a-z0-9][a-z0-9-]{0,61}" maxLength={62} placeholder="my-project" /><small id="deployment-worker-help">{t("Choose an unused name. Your repository must be configured for Cloudflare Workers.")}</small></label>
-        <DeploymentSelect variant="field" required name="buildToken" disabled={!destination || !tokens.data} label={t("Cloudflare build token")} value={buildToken} onChange={setBuildToken} options={[["", t("Choose a build token")], ...(tokens.data?.tokens ?? []).map(item => [item.id, item.name] as const)]} />
+        <DeploymentSelect variant="field" required name="buildToken" disabled={!destination || !tokens.data?.tokens.length} label={t("Cloudflare build token")} value={buildToken} onChange={setBuildToken} options={[["", t("Choose a build token")], ...(tokens.data?.tokens ?? []).map(item => [item.id, item.name] as const)]} />
+        {destination && tokens.data && !tokens.data.tokens.length && <div role="status"><p className={css.note}>{t("No Cloudflare build tokens found in this account. Create one in the Worker's Settings > Builds > API token, then refresh this form.")}</p><button className="button" type="button" onClick={() => setAttempt(v => v + 1)}>{t("Refresh build tokens")}</button></div>}
         <p className={css.note}>{t("First authorize the Cloudflare GitHub App and create a build token in Cloudflare. Then refresh this form. Workers supports compatible projects; Docker containers require a paid plan.")} <a href="https://developers.cloudflare.com/workers/ci-cd/builds/" target="_blank" rel="noreferrer">{t("Setup guide")}</a></p>
       </>}
       <details className={css.advanced}><summary>{t("Build settings and environment variables")}</summary>
-        <label>{t("Root directory")}<input name="rootDirectory" defaultValue="/" dir="ltr" maxLength={200} /></label>
-        <label>{t("Build command")}<input name="buildCommand" dir="ltr" placeholder={provider === "cloudflare" ? "npm run build" : t("Detect automatically")} maxLength={1000} /></label>
-        {provider === "railway" && <label>{t("Start command")}<input name="startCommand" dir="ltr" placeholder={t("Detect automatically")} maxLength={1000} /></label>}
+        <label>{t("Root directory")}<input name="rootDirectory" value={rootDirectory} onChange={e=>setRootDirectory(e.target.value)} dir="ltr" maxLength={200} /></label>
+        <label>{t("Build command")}<input name="buildCommand" value={buildCommand} onChange={e=>setBuildCommand(e.target.value)} dir="ltr" placeholder={provider === "cloudflare" ? "npm run build" : t("Detect automatically")} maxLength={1000} /></label>
+        {provider === "railway" && <label>{t("Start command")}<input name="startCommand" value={startCommand} onChange={e=>setStartCommand(e.target.value)} dir="ltr" placeholder={t("Detect automatically")} maxLength={1000} /></label>}
+        {provider === "railway" && <label>{t("Health check path")}<input name="healthcheckPath" dir="ltr" placeholder="/api/health" maxLength={200} pattern="/[A-Za-z0-9_./-]*" /><small>{t("Railway checks this path before marking a deployment ready. Leave empty to use its default readiness behavior.")}</small></label>}
         <label>{t("Environment variables")}<textarea name="variables" aria-label={t("Environment variables")} aria-describedby="deployment-variables-help" dir="ltr" rows={5} autoComplete="off" spellCheck={false} placeholder="NAME=value" /><small id="deployment-variables-help">{t(provider === "cloudflare" ? "These are secret build variables. Configure runtime bindings and secrets in Cloudflare." : "Values are encrypted and never returned to this form. Use one NAME=value per line.")}</small></label>
       </details>
       <button className="button primary" type="submit" disabled={saving || !projectId || !repository || !branch || !destination || (provider === "railway" && destination !== "new" && !environment) || (provider === "cloudflare" && !buildToken)}>{t(saving ? "Saving…" : "Add service")}</button>
@@ -251,4 +279,37 @@ function BuildLogs({ runId }: { runId: string }) {
 
 function DeploymentSelect(props: ComponentProps<typeof FilterSelect>) {
   return <label><span>{props.label}</span><FilterSelect {...props} variant="field" /></label>;
+}
+
+function DeploymentWelcome({projectName,repositoryUrl}:{projectName:string;repositoryUrl:string}) {
+ const t=useTranslator(); const [copied,setCopied]=useState(false); const [copyError,setCopyError]=useState(false);
+ const [mcpEndpoint,setMcpEndpoint]=useState('');
+ useEffect(()=>setMcpEndpoint(`${window.location.origin}/api/mcp`),[]);
+ const prompt=mcpEndpoint ? `${agentSetupPrompt('deployment',mcpEndpoint,t)}${projectName ? `\n${t('Project')}: ${projectName}` : ''}${repositoryUrl ? `\n${t('Repository')}: ${repositoryUrl}` : ''}` : '';
+ return <section className={css.welcome} aria-labelledby="deployment-guide">
+ <div><span className={css.eyebrow}>{t('FROM REPOSITORY TO LIVE APPLICATION')}</span><h2 id="deployment-guide">{t('Your whole app. One clear path.')}</h2><p>{t('Bring your repository and hosting account. V-House connects the website and backend, follows the build, and gives you the live links.')}</p>
+ <ol className={css.journey}><li>{t('Connect accounts')}</li><li>{t('Check the application')}</li><li>{t('Review and deploy')}</li><li>{t('Open your app')}</li></ol></div>
+ <aside className={css.mcpCard}><Rocket size={24} aria-hidden/><h3>{t('Let your assistant handle it')}</h3><p>{t('Connect V-House to your AI assistant once. Then ask it to deploy your project. You review the destination before anything starts.')}</p><p>{t('If this repository is not in V-House yet, your assistant can prepare it for your review.')}</p>
+ <div className={css.actions}><button className="button primary" type="button" disabled={!prompt} onClick={async()=>{try{await navigator.clipboard.writeText(prompt);setCopied(true);setCopyError(false);}catch{setCopyError(true);}}}>{t(copied?'Deployment request copied':'Copy deployment request')}</button><Link className="button" href="/mcp?task=deployment">{t('Connect my assistant')}</Link></div>
+ <span role="status">{copied?t('Paste this request into your connected assistant.'):copyError?t('Copy is unavailable. Select and copy the text instead.'):''}</span>
+ {copyError && <textarea readOnly value={prompt} aria-label={t('Deployment request')} rows={6}/>}
+ </aside></section>;
+}
+
+function ApplicationLaunch({projectId,targets}:{projectId:string;targets:Target[]}) {
+ const t=useTranslator();const [selection,setSelection]=useState<Record<string,boolean>>({});const [busy,setBusy]=useState(false);const [error,setError]=useState('');const reviewKey=useRef<string>('');
+ const selected=targets.filter(target=>selection[target.id] ?? (target.runs.length===0 || target.runs.some(run=>run.status==='succeeded')));
+ async function review(){setBusy(true);setError('');try{reviewKey.current ||= crypto.randomUUID();const result=await api<{reviewUrl:string}>('/deployments/review',{method:'POST',body:JSON.stringify({projectId,targetIds:selected.map(t=>t.id),requestKey:reviewKey.current})});window.location.assign(result.reviewUrl);}catch(e){setError(errorMessage(e));}finally{setBusy(false);}}
+ return <section className={css.application} aria-labelledby="application-launch"><div className={css.sectionHeading}><span className={css.step}><Rocket size={18} aria-hidden /></span><div><h2 id="application-launch">{t('Deploy the complete application')}</h2><p>{t('Select the website and API together, or a single service that runs both. Database credentials must already be configured.')}</p></div></div>
+ {targets.length ? <><div className={css.serviceChoices}>{targets.map(target=><label key={target.id}><input type="checkbox" checked={selected.includes(target)} onChange={e=>{setSelection(current=>({...current,[target.id]:e.target.checked}));reviewKey.current='';}} disabled={busy}/><span><strong>{target.name}</strong><small>{providerName[target.provider]} · {t(target.serviceRole==='web'?'Website':target.serviceRole==='api'?'Backend API':'Full application')}</small></span><span className={css.badge} data-status={target.runs[0]?.status}>{t(statusNames[target.runs[0]?.status]??'Ready to configure')}</span></label>)}</div><button type="button" className="button primary" disabled={busy||!selected.length||selected.some(t=>t.activeRunId)||selected.length>5} onClick={()=>void review()}>{t(busy?'Preparing review…':'Review application deployment')}</button></> : <p className={css.note}>{t('Add your application services below, or ask your connected assistant to set them up.')}</p>}
+ {error&&<Status error>{t(error)}</Status>}<p className={css.note}>{t('Hosting uses your own account. Free plans have limits; deployment may consume credits.')}</p></section>;
+}
+
+function DeploymentHistory({runs,locale,logRun,onToggleLogs}:{runs:Run[];locale:string;logRun:string;onToggleLogs:(id:string)=>void}) {
+ const t=useTranslator();
+ function row(run:Run){return <li key={run.id}><div className={css.runLine}><span className={css.badge} data-status={run.status}>{t(statusNames[run.status]??"Needs attention")}</span><time dateTime={run.createdAt}>{new Intl.DateTimeFormat(locale,{dateStyle:"short",timeStyle:"short"}).format(new Date(run.createdAt))}</time></div>
+ {run.errorCode&&<p className={css.runError}>{t(failureName(run.errorCode)||"Check the hosting dashboard and logs before deploying again.")}</p>}
+ <div className={css.runActions}>{run.status==="succeeded"&&run.url&&<a href={run.url} target="_blank" rel="noreferrer">{t("Open application")}<ArrowUpRight aria-hidden size={14}/></a>}<button type="button" className="button" onClick={()=>onToggleLogs(run.id)} aria-expanded={logRun===run.id}><Terminal aria-hidden size={14}/>{t("Build logs")}</button></div>
+ {logRun===run.id&&<BuildLogs runId={run.id}/>}</li>;}
+ return <><ol className={css.history}>{runs.slice(0,1).map(row)}</ol>{runs.length>1&&<details className={css.pastRuns}><summary>{t("Previous deployments")}: {runs.length-1}</summary><ol className={css.history}>{runs.slice(1).map(row)}</ol></details>}</>;
 }

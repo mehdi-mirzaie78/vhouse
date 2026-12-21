@@ -108,6 +108,6 @@ export async function createApp(logger: boolean = true) {
   });
 
   await app.get(AgentOAuth).mount(express);
-  mountMcp(express, app.get(AgentOAuth), app.get(AgentActions), app.get(Database), app.get(AgentApiKeys), app.get(RbacService), app.get(AdminService));
+  mountMcp(express, app.get(AgentOAuth), app.get(AgentActions), app.get(Database), app.get(AgentApiKeys), app.get(RbacService), app.get(AdminService), app.get(DeploymentsService), app.get(DeploymentConnections));
   return app;
 }

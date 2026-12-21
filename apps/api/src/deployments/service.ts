@@ -33,11 +33,11 @@ export class DeploymentsService implements OnModuleInit, OnModuleDestroy {
       this.connections.list(userId),
       this.db.project.findMany({ where: canOwn(userId), select: { id: true, name: true, slug: true, repositoryUrl: true }, orderBy: { updatedAt: "desc" }, take: 100 }),
       this.db.deploymentTarget.findMany({ where: { userId, project: canOwn(userId) }, orderBy: { createdAt: "desc" }, take: 100, select: {
-        id: true, projectId: true, provider: true, name: true, repository: true, branch: true, activeRunId: true,
+        encryptedConfig: true, id: true, projectId: true, provider: true, name: true, repository: true, branch: true, activeRunId: true,
         runs: { orderBy: { createdAt: "desc" }, take: 10, select: runSelect },
       } }),
     ]);
-    return { connections, projects, targets };
+    return { connections, projects, targets: targets.map(({ encryptedConfig, ...target }) => ({ ...target, serviceRole: this.config(encryptedConfig).serviceRole })) };
   }
 
   async destinations(userId: string, provider: HostProvider, accountId?: string, page = 1) {

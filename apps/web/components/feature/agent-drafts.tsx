@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from "../ui/locale-link";
 import Image from 'next/image';
 import { usePathname } from "../../lib/locale-navigation";
@@ -102,7 +102,8 @@ export function ReviewAgentDraft({id}:{id:string}) {
  const t=useTranslator(),f=useFormats(),[v,setV]=useState(0),state=useResource<AgentDraft>(`/agent/drafts/${encodeURIComponent(id)}`,v);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[edit,setEdit]=useState<string|null>(null);
  const [editMedia,setEditMedia]=useState(false);
- const d=state.data,active=d?.status==='pending'&&Date.parse(d.expiresAt)>Date.now(),deletion=d?.kind==='project_delete';
+ const [deploymentReady,setDeploymentReady]=useState(false);
+ const d=state.data,active=d?.status==='pending'&&Date.parse(d.expiresAt)>Date.now(),deletion=d?.kind==='project_delete',deployment=d?.kind==='deployment';
  const project = d?.kind === 'project' ? d.payload : d?.kind === 'project_update' ? d.payload.project as Record<string, unknown> : undefined;
  const slug = d?.kind === 'project_update' ? String(d.payload.slug) : '';
  const galleryUnchanged = Boolean(slug && project?.images === undefined);
@@ -111,7 +112,7 @@ export function ReviewAgentDraft({id}:{id:string}) {
  const previews = Array.isArray(project?.images) ? draftImages(project.images, slug) : [];
  const missingImages = Boolean(project && !(galleryUnchanged ? existing.data?.images?.length : previews.length));
  async function act(action:'confirm'|'reject'|'save', payload?: Record<string, unknown>) {
-  if(!d || (action==='confirm' && missingImages))return;setBusy(true);setError('');
+  if(!d || (action==='confirm' && (missingImages || (deployment && !deploymentReady))))return;setBusy(true);setError('');
   try {await api(`/agent/drafts/${encodeURIComponent(id)}${action==='save'?'':`/${action}`}`,{method:action==='save'?'PATCH':'POST',body:JSON.stringify(action==='save'?{revision:d.revision,payload:payload ?? JSON.parse(edit??'{}')}:{revision:d.revision})});setEdit(null);setEditMedia(false);setV(x=>x+1);}catch(e){setError(e instanceof SyntaxError?t('Enter valid JSON.'):e instanceof Error?e.message:t('Please try again.'));}finally{setBusy(false);}
  }
  const target=d?.result?.url,link=target?.startsWith('/')&&!target.startsWith('//')&&!target.includes('\\')?target:null;
@@ -125,9 +126,10 @@ export function ReviewAgentDraft({id}:{id:string}) {
       <h2>{t(`Agent action: ${d.kind}`)}</h2>
       <p className={s.draftAgent}><Bot size={15} aria-hidden />{t('Prepared by')} <bdi>{d.agentName ?? t('MCP client')}</bdi></p>
       <p className={s.clientNameNote}>{t('Client name is supplied by the connected app.')}</p>
-      <p>{t(`Agent status: ${d.status}`)}</p>
+      <p>{t(deployment&&d.status==='published'?'Deployment queued':`Agent status: ${d.status}`)}</p>
       <p>{t('Expires: {date}',{date:f.formatDateTime(d.expiresAt)})}</p>
-      <Fields value={d.payload} skipImages={Boolean(project)}/>
+      {!deployment && <Fields value={d.payload} skipImages={Boolean(project)} />}
+      {deployment && <DeploymentReview payload={d.payload} onReady={setDeploymentReady} />}
      </section>
      {project && <section className={s.panel} aria-labelledby="draft-images-heading">
       <div className={s.managementHeading}>
@@ -151,11 +153,11 @@ export function ReviewAgentDraft({id}:{id:string}) {
      </section>}
      {active ? (
       <section className={s.panel}>
-       <p>{t(deletion ? 'Confirming permanently deletes this project, its images, votes and analytics. Existing project updates stay but are unlinked.' : 'Confirming applies this change to your account. It will be published only as shown.')}</p>
+       <p>{t(deployment ? 'Confirming starts builds for these services in your hosting accounts and may consume credits. Database data is not reset.' : deletion ? 'Confirming permanently deletes this project, its images, votes and analytics. Existing project updates stay but are unlinked.' : 'Confirming applies this change to your account. It will be published only as shown.')}</p>
        <div className={s.actions}>
-        <button className="button primary" disabled={busy||edit!==null||editMedia||missingImages} onClick={()=>act('confirm')}>{t(deletion ? 'Confirm project deletion' : 'Confirm and apply')}</button>
+        <button className="button primary" disabled={busy||edit!==null||editMedia||missingImages||(deployment&&!deploymentReady)} onClick={()=>act('confirm')}>{t(deployment ? 'Confirm and deploy application' : deletion ? 'Confirm project deletion' : 'Confirm and apply')}</button>
         <button className="button" disabled={busy} onClick={()=>act('reject')}>{t('Reject draft')}</button>
-        {!deletion && !editMedia && <button className="button" disabled={busy} onClick={()=>setEdit(edit===null?JSON.stringify(d.payload,null,2):null)}>{t(edit===null?'Edit details':'Cancel editing')}</button>}
+        {!deletion && !deployment && !editMedia && <button className="button" disabled={busy} onClick={()=>setEdit(edit===null?JSON.stringify(d.payload,null,2):null)}>{t(edit===null?'Edit details':'Cancel editing')}</button>}
        </div>
        {edit!==null&&<><label className={s.field}>{t('Draft details (JSON)')}<textarea dir="ltr" value={edit} onChange={e=>setEdit(e.target.value)}/></label><button className="button" disabled={busy} onClick={()=>act('save')}>{t('Save draft changes')}</button><p>{t('Save your changes, then review the updated draft before confirming.')}</p></>}
       </section>
@@ -165,4 +167,17 @@ export function ReviewAgentDraft({id}:{id:string}) {
    )}
   </Page>
  );
+}
+
+function DeploymentReview({payload,onReady}:{payload:Record<string,unknown>;onReady:(ready:boolean)=>void}) {
+ const t=useTranslator();
+ const state=useResource<{targets:Array<{id:string;name:string;provider:string;repository:string;branch:string}>}>("/deployments");
+ const ids=Array.isArray(payload.targetIds)?payload.targetIds:[];
+ const matched=state.data?.targets.filter(target=>ids.includes(target.id));
+ useEffect(()=>{onReady(Boolean(matched?.length && matched.length===ids.length));},[state.data,payload,onReady]);
+ return <div>{state.error?<Status error>{t('Could not load deployments.')}</Status>:!state.data?<Status>{t('Loading…')}</Status>:<>
+ <p>{t('These services will be deployed together. Your hosting account provides the infrastructure.')}</p>
+ <ul>{state.data.targets.filter(target=>ids.includes(target.id)).map(target=><li key={target.id}><strong>{target.name}</strong> · <bdi>{target.provider}</bdi><p dir="ltr">{target.repository} · {target.branch}</p></li>)}</ul>
+ <Link href={`/deployments?project=${String(payload.projectId)}`}>{t('Review hosting settings')}</Link>
+ </>}</div>;
 }
