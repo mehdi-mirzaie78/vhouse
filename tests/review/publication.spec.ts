@@ -82,9 +82,13 @@ test("member draft → panel feedback → MCP approval → published revision", 
   expect((await request.get(path)).status()).toBe(404);
   expect((await request.get("/api/admin/blog-submissions/" + id)).status()).toBe(403);
   await page.getByRole("button", { name: "Start a revision" }).click();
-  await page.locator(".ProseMirror").click();
-  await page.keyboard.press("Control+Home");
+  const revisionEditor = page.locator(".ProseMirror");
+  await expect(revisionEditor.locator("img")).toHaveAttribute("src", imageURL);
+  // Place the caret in text; clicking the editor center can select its image.
+  await revisionEditor.locator("p").first().click();
+  await page.keyboard.press("Home");
   await page.keyboard.insertText("Revised ");
+  await expect(revisionEditor.locator("img")).toHaveAttribute("src", imageURL);
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page.getByText("Pending review")).toBeVisible();
   const revisedId = page.url().split("/").at(-2)!;

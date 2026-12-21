@@ -36,3 +36,7 @@ The unmerged `1053cd4` member deployment feature is integrated into `apps/api` a
 The production checkout remains `/opt/vhouse/web` to preserve host paths. Every image now builds from this checkout, using `deploy/Dockerfile`. The release gateway receives a single monorepo SHA. The Compose project, environment file, database volumes and Caddy certificates keep their existing identities. The old backend checkout is removable after a successful full-stack release and live checks.
 
 Full pre-migration Git bundles and exported backend issue/pull-request metadata are retained outside the source checkout in the operator's `vhouse-migration-backups` directory. There were no backend tags or releases. The open backend issue was transferred to [vhouse issue #13](https://github.com/vhouse-community/vhouse/issues/13) before deletion. Public issue and pull-request exports are also checked in under `docs/archive/backend/`.
+
+## Validation
+
+Before production cutover, 100 API tests, 19 frontend unit tests, 14 admin tests and all 3 browser review journeys passed. `npm run build` built the API, frontend and admin panel. Docker Compose validation confirmed all four application/migration images use the monorepo context, and all four production images built successfully on the host. The browser review fixture places the caret in a text paragraph and verifies images survive revision editing.
