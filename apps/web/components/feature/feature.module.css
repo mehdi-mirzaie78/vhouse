@@ -1193,3 +1193,11 @@
 
 /* The level and rank sit on the card's left edge, the stage chip stays on the other side. */
 .cardLevel { margin-left: auto; }
+
+.deployOffer { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background:var(--canvas); }
+.deployOffer:has(:checked) { border-color:var(--action); }
+.form .deployOffer label { display:flex; align-items:center; gap:10px; cursor:pointer; font-weight:650; }
+.form .deployOffer input { width:18px; height:18px; min-height:0; flex:none; accent-color:var(--action); }
+.deployOffer small { display:block; line-height:1.75; margin-block-start:6px; color:var(--muted); }
+
+.previewNote { color: var(--muted); font-size: .9rem; margin-block: 0 16px; }

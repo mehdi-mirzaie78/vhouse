@@ -1,0 +1,7 @@
+{
+  "name": "vhouse-deployment-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node server.mjs", "test": "node --test server.test.mjs" },
+  "engines": { "node": ">=22" }
+}

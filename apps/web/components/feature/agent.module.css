@@ -48,7 +48,7 @@
 
 /* MCP console */
 .setupPage { padding-block:44px 80px; max-inline-size:var(--page-max); }
-.setupHeading { display:flex; align-items:end; justify-content:space-between; gap:24px; padding-block-end:32px; }
+.setupHeading { display:flex; align-items:end; justify-content:space-between; gap:24px; padding-block-end:24px; border-block-end:1px solid var(--line); margin-block-end:26px; }
 .setupHeading h1 { font-size:clamp(2.3rem,5vw,3.8rem); line-height:1; margin:0; letter-spacing:-.06em; }
 .setupHeading p, .setupSectionHeading p { color:var(--muted); line-height:1.75; }
 .setupHeading p { margin:14px 0 0; font-size:.94rem; }
@@ -62,18 +62,26 @@
 .setupSectionHeading h2 svg { color:var(--lime); flex:none; }
 .setupSectionHeading p { margin:6px 0 0; font-size:.87rem; }
 .promptGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
-.promptCard { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px; min-inline-size:0; }
-.promptCard h3 { display:flex; align-items:center; gap:10px; margin:0 0 12px; font-size:.96rem; line-height:1.45; }
-.promptIcon { display:grid; place-items:center; flex:none; inline-size:32px; block-size:32px; border-radius:8px; color:var(--lime); background:color-mix(in srgb,var(--lime) 8%,var(--canvas)); }
-.promptRows { display:grid; gap:8px; }
-.promptRow { display:flex; justify-content:space-between; align-items:start; gap:10px; padding:12px; border:1px solid var(--line); border-radius:8px; background:var(--canvas); }
-.promptRow[data-selected] { border-color:var(--lime); }
-.promptRow h4 { margin:0; font-size:.84rem; font-weight:600; }
-.promptRow p { margin:5px 0 0; color:var(--muted); font-size:.77rem; line-height:1.7; }
-.promptRow .copyAction { position:relative; flex:none; }
-.promptRow .copyAction :global(.icon-button) { min-inline-size:40px; min-block-size:40px; }
-.promptRow .copyFeedback { position:absolute; z-index:1; inset-inline-end:0; inset-block-start:calc(100% + 5px); min-inline-size:max-content; padding:5px 8px; border-radius:6px; background:var(--surface); border:1px solid var(--line); }
-.promptRow .copyFeedback:empty { display:none; }
+.promptCard { display:flex; flex-direction:column; min-inline-size:0; padding:18px; border:1px solid var(--line); background:var(--surface); border-radius:14px; }
+.promptCard[data-selected] { border-color:var(--action); }
+.promptCard h3 { display:flex; align-items:center; gap:10px; margin:0; font-size:1rem; line-height:1.55; }
+.promptIcon { display:grid; place-items:center; flex:none; inline-size:34px; block-size:34px; border-radius:10px; color:var(--tone,var(--cyan)); background:color-mix(in srgb,currentColor 9%,transparent); }
+.promptCard[data-task="deployment"] { --tone:var(--action); }
+.promptCard[data-task="profile"] { --tone:var(--violet); }
+.promptCard[data-task="project_delete"] { --tone:var(--orange); }
+.promptCard > p { margin:12px 0 16px; font-size:.88rem; line-height:1.8; color:var(--muted); }
+.requestActions { margin-block-start:auto; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+.requestActions .copyAction :global(.button), .previewAction { min-block-size:42px; font-size:.8rem; }
+.previewAction { color:var(--muted); background:none; border:0; cursor:pointer; padding-inline:6px; font-family:inherit; }
+.previewAction:hover { color:var(--ink); text-decoration:underline; }
+.requestDialog { color:var(--ink); background:var(--surface); border:1px solid var(--control-line); border-radius:16px; padding:20px; inline-size:min(660px,92vw); max-block-size:88dvh; }
+.requestDialog[open] { display:grid; gap:16px; grid-template-rows:auto minmax(0,1fr) auto; }
+.requestDialog::backdrop { background:rgb(0 0 0 / .65); }
+.requestDialog header { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.requestText, .setupPage .copyAction textarea { padding:16px; background:var(--canvas); color:var(--ink); border:1px solid var(--line); border-radius:10px; line-height:1.9; font-size:.88rem; white-space:pre-wrap; overflow-wrap:anywhere; overflow:auto; max-block-size:55dvh; }
+.setupPage .copyAction textarea { inline-size:100%; min-inline-size:0; }
+.setupPage:has(.requestDialog[open]) { isolation:isolate; }
+.promptCard :focus-visible { outline:2px solid var(--action); outline-offset:3px; }
 
 .capabilities { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,1fr); align-items:center; gap:16px 24px; padding:20px clamp(16px,3vw,28px); border:1px solid var(--line); border-inline-start:2px solid var(--lime); border-radius:8px; }
 .capabilities h2 { font-size:1rem; }

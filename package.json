@@ -24,7 +24,8 @@
     "test:admin": "npm --prefix apps/admin test",
     "test:e2e": "playwright test",
     "preview:local": "bash scripts/local-web-mode.sh preview",
-    "dev:web:local": "bash scripts/local-web-mode.sh dev"
+    "dev:web:local": "bash scripts/local-web-mode.sh dev",
+    "test:deployment:local": "tsx --tsconfig apps/api/tsconfig.json scripts/deployment-local-acceptance.ts"
   },
   "overrides": {
     "effect": "3.22.5"

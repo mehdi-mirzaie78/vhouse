@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 2 || ! $1 =~ ^[0-9a-f]{40}$ || ! $2 =~ ^[0-9a-f]{40}$ ]]; then
-  echo "Usage: release.sh <approved-web-sha> <approved-api-sha>" >&2
+if [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]]; then
+  web_rev=$1
+elif [[ $# == 2 && $1 =~ ^[0-9a-f]{40}$ && $1 == "$2" ]]; then
+  # Older installed release gateways provide both revisions. During rollout,
+  # both identify this same monorepo commit.
+  web_rev=$1
+else
+  echo "Usage: release.sh <approved-vhouse-sha> [same-sha-for-legacy-gateway]" >&2
   exit 2
 fi
 
@@ -13,15 +19,12 @@ release() {
   flock -w 60 9 || { echo "Another release holds the production lock." >&2; exit 1; }
 
   web="$home/web"
-  backend="$home/backend"
-  export VHOUSE_BACKEND_DIR="$backend"
   compose=(docker compose --parallel 1 --project-name vhouse --project-directory "$web"
     --env-file "$home/production.env" -f "$web/compose.fullstack.yaml"
     -f "$web/deploy/compose.production.yaml")
 
   web_rev=$1
-  api_rev=$2
-  release="$web_rev $api_rev"
+  release="$web_rev"
 
   verify_main() {
     local repo=$1 revision=$2
@@ -33,7 +36,6 @@ release() {
   }
 
   verify_main "$web" "$web_rev"
-  verify_main "$backend" "$api_rev"
 
   if [[ -f "$home/deployed" && $(<"$home/deployed") == "$release" ]]; then
     printf "Already deployed %s\n" "$release"
@@ -53,10 +55,8 @@ release() {
   }
 
   preserve_local_changes "$web" "$web_rev"
-  preserve_local_changes "$backend" "$api_rev"
 
   git -C "$web" checkout -q --detach "$web_rev"
-  git -C "$backend" checkout -q --detach "$api_rev"
   VHOUSE_EDGE_CONFIG_HASH=$(cat "$web/deploy/Caddyfile.ip" "$web/deploy/vhouse-routes.caddy" | sha256sum | cut -d " " -f 1)
   export VHOUSE_EDGE_CONFIG_HASH
   "${compose[@]}" config --quiet
@@ -81,4 +81,4 @@ release() {
   printf "Deployed %s\n" "$release"
 }
 
-release "$@" </dev/null
+release "$web_rev" </dev/null

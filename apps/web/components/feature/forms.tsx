@@ -16,6 +16,7 @@ import { EstimateFields, estimateCurrencies, estimateDrafts } from "./project-es
 import { ProjectImages, type ImageDraft } from "./project-images";
 import { ProjectOwnerPicker } from "./project-owner-picker";
 import { TechnologyPicker } from "./technology-picker";
+import { suggestDeployment } from "../../lib/deployment-suggestion";
 import { ProjectLinksEditor } from "./project-links";
 
 function formValues(event: FormEvent<HTMLFormElement>) {
@@ -39,12 +40,18 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
   const [estimates, setEstimates] = useState(() => estimateDrafts(project?.monthlyEstimates));
   const [technologies, setTechnologies] = useState(project?.tags ?? []);
   const [stage, setStage] = useState(project?.stage ?? "idea");
-  const needsWebsite = stage !== "idea" && stage !== "building";
+  const [website, setWebsite] = useState(project?.website ?? shared?.website ?? "");
+  const [repositoryUrl, setRepositoryUrl] = useState(project?.repositoryUrl ?? "");
+  const [deployAfterSave, setDeployAfterSave] = useState(false);
   const [images, setImages] = useState<ImageDraft[]>(() => (project?.images ?? []).map((image) => ({ ...image, key: image.id })));
   const [processing, setProcessing] = useState(false);
   const [coOwners, setCoOwners] = useState<Maker[]>(() => project ? projectOwners(project).filter(({ handle }) => handle !== project.maker.handle) : []);
   const [aiStack, setAiStack] = useState<ProjectAiTool[]>(project?.aiStack ?? []);
   const [links, setLinks] = useState(project?.links ?? []);
+  const offer = !project?.preview && suggestDeployment({ website, repositoryUrl, kind: project?.kind, stage, tags: technologies, links,
+    images });
+  const deploy = offer && deployAfterSave;
+  const needsWebsite = !deploy && stage !== "idea" && stage !== "building";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     const { monthlyRevenue, ...payload } = Object.fromEntries(formValues(event));
@@ -68,7 +75,7 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
       const saved = await api<Project>(project ? `/projects/${encodeURIComponent(project.slug)}` : "/projects", {
         method: project ? "PATCH" : "POST",
         body: JSON.stringify({
-          ...payload, coOwnerHandles, category: project?.category ?? "other", kind: project?.kind ?? null,
+          ...payload, stage: deploy ? "building" : stage, coOwnerHandles, category: project?.category ?? "other", kind: project?.kind ?? null,
           businessCategory: project?.businessCategory ?? "software", repositoryUrl: payload.repositoryUrl || null,
           monthlyRevenue: monthlyRevenue == null ? undefined : monthlyRevenue === "" ? null : Number(monthlyRevenue),
           monthlyEstimates: estimates.map(({ month, users, revenue, currency }) => ({
@@ -78,7 +85,7 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
           images: images.map((image) => "id" in image ? { id: image.id, kind: image.kind } : { data: image.data, kind: image.kind }),
         }),
       });
-      router.push(`/projects/${encodeURIComponent(saved.slug)}`);
+      router.push(deploy ? `/deployments?project=${encodeURIComponent(saved.slug)}` : `/projects/${encodeURIComponent(saved.slug)}`);
     } catch (error) {
       setFailure(errorMessage(error, t("Could not save the project. Check your details and try again.")));
     } finally {
@@ -109,13 +116,18 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
               options={Object.entries(stageLabels).map(([key, text]) => [key, t(text)] as const)} />
           </label>
           <label>{t("Product link")}
-            <input name="website" type="url" dir="ltr" placeholder="https://example.com" defaultValue={project?.website ?? shared?.website} required={needsWebsite} aria-describedby="product-link-hint" />
+            <input name="website" type="url" dir="ltr" placeholder="https://example.com" value={website} onChange={event => { setWebsite(event.target.value); setDeployAfterSave(false); }} required={needsWebsite} aria-describedby="product-link-hint" />
             <small id="product-link-hint">{needsWebsite ? t("Add a link people can visit to try your product.") : t("Optional while you are exploring an idea or building. Add it when your product is ready to try.")}</small>
           </label>
           <label>{t("GitHub repository")} <small>{t("Optional")}</small>
             <input name="repositoryUrl" type="url" dir="ltr" placeholder="https://github.com/owner/repository"
-              defaultValue={project?.repositoryUrl ?? ""} />
+              value={repositoryUrl} onChange={event => setRepositoryUrl(event.target.value)} />
           </label>
+          {offer && <div className={styles.deployOffer}>
+            <label><input type="checkbox" checked={deployAfterSave} disabled={pending} onChange={event => setDeployAfterSave(event.target.checked)} />
+              <span>{t("Get a public link after saving")}</span></label>
+            <small>{t("Save as in development, then send the deployment request to your assistant. Visitors can open the verified preview from this project.")}</small>
+          </div>}
           <ProjectLinksEditor initial={project?.links ?? []} onChange={setLinks} disabled={pending} />
         </fieldset>
       </div>
@@ -148,7 +160,7 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
         </fieldset>}
       </div>
       {failure && <Status error>{failure}</Status>}
-      <button className="button primary" type="submit" disabled={pending || processing || !images.some(({ kind }) => kind !== "icon")}>{pending ? t("Saving…") : project ? t("Save changes") : t("Publish product")}</button>
+      <button className="button primary" type="submit" disabled={pending || processing || !images.some(({ kind }) => kind !== "icon")}>{pending ? t("Saving…") : deploy ? t("Save and continue to deployment") : project ? t("Save changes") : t("Publish product")}</button>
     </form>
   );
 }

@@ -1,14 +1,15 @@
 "use client";
 
+import { useMcpEndpoint } from './use-mcp-endpoint';
 import { useEffect, useRef, useState, type FormEvent, type ComponentProps } from "react";
-import { Cloud, Github, Rocket, ArrowUpRight, RefreshCw, Unplug, Terminal } from "lucide-react";
+import { Check, Copy, Clock3, Globe2, LockKeyhole, Cloud, Github, Rocket, ArrowUpRight, RefreshCw, Unplug, Terminal } from "lucide-react";
 import { api } from "../../lib/api";
 import { useLocale, useTranslator } from "../ui/locale-provider";
 import Link from "../ui/locale-link";
 import { FilterSelect } from "../ui/select";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import { isApiStatus, LoadError, Page, Status, useResource } from "./shared";
-import { agentSetupPrompt } from "../../lib/agent-tasks";
+import { agentSetupPrompt, type DeploymentRoute } from "../../lib/agent-tasks";
 import css from "./deployments.module.css";
 
 type Host = "railway" | "cloudflare";
@@ -19,6 +20,8 @@ type Overview = {
   connections: Array<{ provider: Provider; configured: boolean; connection: { label: string } | null; installUrl: string | null }>;
   projects: Array<{ id: string; name: string; slug: string; repositoryUrl: string | null }>;
   targets: Target[];
+  previewLinks?: {projectId: string; url: string; expiresAt: string}[];
+  workerLinks?: {projectId: string; url: string}[];
 };
 type Repo = { id: number; fullName: string; defaultBranch: string; installationId: number };
 type Named = { id: string; name: string };
@@ -74,6 +77,11 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
     return () => controller.abort();
   }, [attempt, initialProject]);
   useEffect(() => {
+    const refresh = () => setAttempt(value => value + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
+  useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => { if (!document.hidden) setAttempt(value => value + 1); }, 15_000);
     return () => clearInterval(timer);
@@ -100,15 +108,35 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
     });
   }
   const selectedProject = data?.projects.find(project => project.id === projectId);
-  return <Page wide title={t("Deployments")} description={t("Your code. Your hosting account. Deploy from V-House.")} icon={<Rocket aria-hidden size={28} />}>
+  const [picked, setPicked] = useState(false);
+  const requestedProject = picked ? selectedProject : data?.projects.find(project => project.id === initialProject || project.slug === initialProject);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!data?.previewLinks?.length) return;
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, [data?.previewLinks]);
+  const links = [...(data?.previewLinks ?? []).filter(item => Date.parse(item.expiresAt) > now), ...(data?.workerLinks ?? [])];
+  return <Page wide title={t("Deployments")} description={t("Get a public link through your assistant.")} icon={<Rocket aria-hidden size={28} />}>
+    {links.map(item => {
+      const match = data?.projects.find(project => project.id === item.projectId);
+      const expiry = "expiresAt" in item && typeof item.expiresAt === "string" ? item.expiresAt : null;
+      return <div key={item.projectId+item.url} className={css.result}>
+        <Globe2 aria-hidden size={22}/><div><strong><bdi>{match?.name}</bdi></strong>
+        <small>{expiry ? t("Temporary preview until {time} Tehran time", { time: new Date(expiry).toLocaleTimeString(locale, {hour:"2-digit",minute:"2-digit",timeZone:"Asia/Tehran",hour12:false}) }) : t("Live")}</small></div>
+        {match && <Link className="button" href={`/projects/${match.slug}`}>{t("View project")}</Link>}
+        <a className="button primary" href={item.url} target="_blank" rel="noreferrer">{t(expiry ? "Open preview" : "Open live app")}<ArrowUpRight size={16} aria-hidden /></a>
+      </div>;
+    })}
+    <DeploymentWelcome key={requestedProject?.id} projectId={requestedProject?.id ?? ""} loading={Boolean(initialProject && !data && !error)} projectName={requestedProject?.name ?? ""} repositoryUrl={requestedProject?.repositoryUrl ?? ""} />
     {isApiStatus(error, 401) ? <Status><Link href="/login?next=%2Fdeployments">{t("Sign in to manage deployments.")}</Link></Status> : !data ? error ? <LoadError onRetry={() => setAttempt(v => v + 1)}>{t("Could not load deployments.")}</LoadError> : <LoadingIndicator label={t("Loading deployments…")} /> : <>
       {connectionResult && <Status error={connectionResult !== "connected"}>{t(connectionResult === "connected" ? "Account connected. You can now configure a deployment." : connectionResult === "cancelled" ? "Connection cancelled. Your existing connections are unchanged." : failureName(connectionResult) || "Could not connect the account. Start again from V-House.")}</Status>}
       {message && <Status error>{t(message)}</Status>}
       {error && <LoadError onRetry={() => setAttempt(v => v + 1)}>{t("Could not refresh deployments. Your form has been kept.")}</LoadError>}
-      <DeploymentWelcome projectName={selectedProject?.name ?? ""} repositoryUrl={selectedProject?.repositoryUrl ?? ""} />
-      <section aria-labelledby="hosting-accounts" className={css.accountsSection}>
-        <h2 id="hosting-accounts">{t("Connected accounts")}</h2>
-        <p className={css.note}>{t("Applications run on your own hosting account. Usage limits and charges belong to that account.")}</p>
+
+      <details className={css.accountsSection} open={Boolean(connectionResult)}>
+        <summary>{t("Manage hosting and GitHub connections")}</summary>
+        <p className={css.note}>{t("Only connect accounts your assistant needs. Manual deployments use GitHub and one host. Provider usage limits and charges may apply.")}</p>
         <div className={css.accounts}>{data.connections.map(item => <article key={item.provider} className={css.account}>
           <div className={css.accountTitle}>{item.provider === "github" ? <Github aria-hidden size={22} /> : <Cloud aria-hidden size={22} />}<h3>{providerName[item.provider]}</h3></div>
           <p>{item.connection ? <bdi>{item.connection.label}</bdi> : t(item.configured ? "Not connected" : "Connection not enabled yet")}</p>
@@ -120,9 +148,9 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
           </div>
           {item.provider === "github" && item.installUrl && <a href={item.installUrl} target="_blank" rel="noreferrer" className={css.providerLink}>{t("Choose repositories on GitHub")}<ArrowUpRight aria-hidden size={15} /></a>}
         </article>)}</div>
-      </section>
-      {data.projects.length ? <>
-        <div className={css.projectSelect}><DeploymentSelect variant="field" label={t("Project")} value={projectId} onChange={setProjectId} options={data.projects.map(project => [project.id, project.name])} /></div>
+      </details>
+      {data.projects.length > 0 && <details className={css.manual} open={Boolean(initialProject && data.connections.some(item => item.provider === "github" && item.connection)) || hasActive}><summary>{t("Manual setup and service history")}</summary>
+        <div className={css.projectSelect}><DeploymentSelect variant="field" label={t("Project")} value={projectId} onChange={id => {setPicked(true); setProjectId(id);}} options={data.projects.map(project => [project.id, project.name])} /></div>
         <ApplicationLaunch key={projectId} projectId={projectId} targets={data.targets.filter(target => target.projectId === projectId)} />
         <div className={css.workspace}>
           <section aria-labelledby="new-service" className={css.setup}>
@@ -144,7 +172,7 @@ export function Deployments({ initialProject, connectionResult }: { initialProje
             {!data.targets.some(target => target.projectId === projectId) && <Status>{t("No deployment services yet. Add your first service to get started.")}</Status>}
           </section>
         </div>
-      </> : <Status><Link href="/submit">{t("Add a project before setting up deployments.")}</Link></Status>}
+      </details>}
     </>}
   </Page>;
 }
@@ -281,18 +309,50 @@ function DeploymentSelect(props: ComponentProps<typeof FilterSelect>) {
   return <label><span>{props.label}</span><FilterSelect {...props} variant="field" /></label>;
 }
 
-function DeploymentWelcome({projectName,repositoryUrl}:{projectName:string;repositoryUrl:string}) {
+function DeploymentWelcome({projectName,repositoryUrl,projectId,loading}:{projectName:string;repositoryUrl:string;projectId:string;loading:boolean}) {
  const t=useTranslator(); const [copied,setCopied]=useState(false); const [copyError,setCopyError]=useState(false);
- const [mcpEndpoint,setMcpEndpoint]=useState('');
- useEffect(()=>setMcpEndpoint(`${window.location.origin}/api/mcp`),[]);
- const prompt=mcpEndpoint ? `${agentSetupPrompt('deployment',mcpEndpoint,t)}${projectName ? `\n${t('Project')}: ${projectName}` : ''}${repositoryUrl ? `\n${t('Repository')}: ${repositoryUrl}` : ''}` : '';
+ const [route,setRoute]=useState<DeploymentRoute>('preview');
+ const mcpEndpoint = useMcpEndpoint();
+ const prompt=mcpEndpoint && !loading ? `${agentSetupPrompt('deployment',mcpEndpoint,t,route)}${projectName ? `\n${t('Project explicitly selected for this request: {name}', { name: projectName })} (projectId: ${projectId})` : ''}${repositoryUrl ? `\n${t('Repository: {url}', { url: repositoryUrl })}` : ''}` : '';
  return <section className={css.welcome} aria-labelledby="deployment-guide">
- <div><span className={css.eyebrow}>{t('FROM REPOSITORY TO LIVE APPLICATION')}</span><h2 id="deployment-guide">{t('Your whole app. One clear path.')}</h2><p>{t('Bring your repository and hosting account. V-House connects the website and backend, follows the build, and gives you the live links.')}</p>
- <ol className={css.journey}><li>{t('Connect accounts')}</li><li>{t('Check the application')}</li><li>{t('Review and deploy')}</li><li>{t('Open your app')}</li></ol></div>
- <aside className={css.mcpCard}><Rocket size={24} aria-hidden/><h3>{t('Let your assistant handle it')}</h3><p>{t('Connect V-House to your AI assistant once. Then ask it to deploy your project. You review the destination before anything starts.')}</p><p>{t('If this repository is not in V-House yet, your assistant can prepare it for your review.')}</p>
- <div className={css.actions}><button className="button primary" type="button" disabled={!prompt} onClick={async()=>{try{await navigator.clipboard.writeText(prompt);setCopied(true);setCopyError(false);}catch{setCopyError(true);}}}>{t(copied?'Deployment request copied':'Copy deployment request')}</button><Link className="button" href="/mcp?task=deployment">{t('Connect my assistant')}</Link></div>
+ <div>
+   {projectName && <span className={css.eyebrow}>{t("Selected project")} · <bdi>{projectName}</bdi></span>}
+   <h2 id="deployment-guide">{t("Choose how to deploy")}</h2>
+
+   <fieldset className={css.routes} aria-labelledby="deployment-guide">
+
+     {([
+       ['preview', 'Free Cloudflare preview', ['Local files', 'No Cloudflare login', '60 min to claim']],
+       ['github', 'From GitHub', ['Choose a branch', 'Private repos with access', 'Cloudflare preview']],
+       ['railway', 'Deploy to Railway', ['Backend & database', 'Multiple services', 'Free quota required']]
+     ] as const).map(([value,label,features]) => <label key={value}>
+       <input type="radio" name="deployment-route" checked={route===value} onChange={()=>{setRoute(value);setCopied(false);setCopyError(false);}} />
+       {value==='github'? <Github size={20} aria-hidden/> : value==='railway'? <Terminal size={20} aria-hidden/> : <Cloud size={20} aria-hidden/>}
+       <strong>{t(label)}</strong>
+       <span className={css.routeTags}>
+         {features.map(feature => <span key={feature}>{t(feature)}</span>)}
+       </span>
+     </label>)}
+   </fieldset>
+ </div>
+ <aside className={css.mcpCard}>
+ <h3>{t('Send to your assistant')}</h3>
+ <p>{t("Paste the request into the AI chat where you built your app. Allow V-House access if prompted.")}</p>
+ <div className={css.actions}><button className="button primary" type="button" disabled={!prompt} onClick={async()=>{try{await navigator.clipboard.writeText(prompt);setCopied(true);setCopyError(false);}catch{setCopyError(true);}}}>{copied?<Check size={17} aria-hidden/>:<Copy size={17} aria-hidden/>}{t(copied?'Deployment request copied':'Copy deployment request')}</button><Link className="button" href="/mcp?task=deployment">{t('Connect my assistant')}</Link></div>
  <span role="status">{copied?t('Paste this request into your connected assistant.'):copyError?t('Copy is unavailable. Select and copy the text instead.'):''}</span>
- {copyError && <textarea readOnly value={prompt} aria-label={t('Deployment request')} rows={6}/>}
+ {copyError && <textarea dir="auto" readOnly value={prompt} aria-label={t('Deployment request')} rows={6}/>}
+
+ {route === 'railway' ? <>
+   <p>{t('Your assistant checks free usage, sets up the services and tests the public URL. If free usage is unavailable, it stops before any charge.')}</p>
+   <p>{t('If prompted, connect GitHub and Railway below and grant Railway access to this repository. Enter secrets only in the hosting dashboard.')}</p>
+ </> : <>
+   {route === 'github' && <p>{t('Include the repository link if it is not already open. For private code, grant access only to that repository.')}</p>}
+   <div className={css.guide}>
+     <Globe2 size={18} aria-hidden/><span>{t("The public preview appears on your project page.")}</span>
+     <LockKeyhole size={18} aria-hidden/><span>{t("Keep the ownership link private. Anyone with it can claim your app.")}</span>
+     <Clock3 size={18} aria-hidden/><span>{t("Finish the claim in your own Cloudflare account within 60 minutes of creation. If it expires, ask for a new preview.")}</span>
+   </div>
+ </>}
  </aside></section>;
 }
 

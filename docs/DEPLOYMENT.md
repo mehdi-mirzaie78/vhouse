@@ -4,7 +4,7 @@ Use a Linux server with Docker Engine and Docker Compose. Point the production h
 
 ## GitHub Actions production release
 
-The **Deploy production** workflow prepares a release after frontend CI passes on `main`. For a backend-only release, wait for backend CI and select **Run workflow** on `main` in the frontend repository. The workflow records both commit SHAs in its summary. The production reviewer checks them and selects **Review deployments** to approve the deploy job. If either `main` advances before deployment starts on the host, start a new run to review the new revisions.
+The **Deploy production** workflow prepares a release after CI passes on `main`. It builds the frontend, API, migrations and admin panel from one pinned V-House commit. The workflow records that commit SHA in its summary. The production reviewer checks it and selects **Review deployments** to approve the deploy job. If `main` advances before deployment starts on the host, start a new run to review the new revision.
 
 The deploy job targets the existing `vhouse` Compose project. Configure the `production` GitHub environment to allow only `main`, require a reviewer, and disable administrator bypass. Add these environment settings:
 
@@ -15,13 +15,13 @@ The deploy job targets the existing `vhouse` Compose project. Configure the `pro
 | Secret | `DEPLOY_SSH_KEY` | Dedicated private SSH key authorized for the deploy user |
 | Secret | `DEPLOY_SSH_KNOWN_HOSTS` | SSH host key entry verified against the server |
 
-The host uses `/opt/vhouse/web` and `/opt/vhouse/backend` for the two Git checkouts and `/opt/vhouse/production.env` for Compose settings. The environment file supplies the database password, public origin, and `VHOUSE_CADDYFILE` path. Keep Git fetch credentials and production configuration on the host.
+The host uses `/opt/vhouse/web` for the V-House Git checkout and `/opt/vhouse/production.env` for Compose settings. The environment file supplies the database password, public origin, and `VHOUSE_CADDYFILE` path. Keep Git fetch credentials and production configuration on the host. The API and frontend are built from the same checkout.
 
-Install `deploy/authorized-release.sh` as root at `/usr/local/sbin/vhouse-approved-release` with mode `0755`. Give the deploy account passwordless sudo permission for just this command with zero arguments. Prefix the SSH public key entry with `restrict,command="sudo -n /usr/local/sbin/vhouse-approved-release"`. This key can submit revisions to the release command over stdin. The command runs the release script from the verified frontend commit.
+Install `deploy/authorized-release.sh` as root at `/usr/local/sbin/vhouse-approved-release` with mode `0755`. Give the deploy account passwordless sudo permission for just this command with zero arguments. Prefix the SSH public key entry with `restrict,command="sudo -n /usr/local/sbin/vhouse-approved-release"`. This key can submit the approved V-House revision to the release command over stdin. The command runs the release script from that verified commit.
 
 Disable `vhouse-release.timer` and any other scheduler that invokes the old release script before switching to GitHub Actions, so every release goes through approval. The job builds the images, backs up the running database, applies checked-in migrations, and checks the public HTTPS health endpoint.
 
-If either host checkout carries local edits, `deploy/release.sh` stashes them with a timestamped message before checking out the approved revisions, so an approved release is not blocked by a dirty working tree. Review the stash on the host afterwards and drop it when the edits are not needed.
+If the host checkout carries local edits, `deploy/release.sh` stashes them with a timestamped message before checking out the approved revision, so an approved release is not blocked by a dirty working tree. Review the stash on the host afterwards and drop it when the edits are not needed.
 
 ## Configure and start
 
@@ -101,7 +101,7 @@ Update both Prisma schemas when changing the data model and check in the Postgre
 
 ## OAuth for the bundled MCP API
 
-The MCP integration requires the API from this checkout and the OAuth, draft and API-key migrations. Generate production OAuth signing/cookie keys with `scripts/oauth-keys.mjs` into a private file, load `OAUTH_JWKS` and `OAUTH_COOKIE_KEYS` into the API environment, and preserve the well-known discovery routes. API keys use the same MCP endpoint and standard bearer header. The standalone backend deployment described above needs the same implementation before it can serve MCP. See [MCP production setup](MCP.md#production-setup).
+The production workflow builds the MCP API from `apps/api` in this checkout. The OAuth, draft, deployment-request, and API-key migrations are applied before the API starts. Generate production OAuth signing/cookie keys with `scripts/oauth-keys.mjs` into a private file, load `OAUTH_JWKS` and `OAUTH_COOKIE_KEYS` into the API environment, and preserve the well-known discovery routes. API keys use the same MCP endpoint and standard bearer header. See [MCP production setup](MCP.md#production-setup).
 
 ## Member project hosting connections
 

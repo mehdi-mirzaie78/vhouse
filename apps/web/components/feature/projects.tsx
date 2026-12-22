@@ -1,7 +1,8 @@
 "use client";
 
 import { ProjectLinkButton } from "./project-links";
-import { useFormats, useTranslator } from "../ui/locale-provider";
+import { suggestDeployment } from "../../lib/deployment-suggestion";
+import { useFormats, useTranslator, useLocale } from "../ui/locale-provider";
 import { LoadingIndicator } from "../ui/loading-indicator";
 import Link from "../ui/locale-link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -112,6 +113,14 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
   const [attempt, setAttempt] = useState(0);
   const state = useResource<Project>(initialProject ? null : `/projects/${segment}`, attempt);
   const project = state.data ?? initialProject;
+  const locale = useLocale();
+  const [expired, setExpired] = useState("");
+  const deadline = project?.preview?.expiresAt;
+  useEffect(() => {
+    if (!deadline) return;
+    const timer = setTimeout(() => setExpired(deadline), Math.max(0, Date.parse(deadline) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [deadline]);
   const [vote, setVote] = useState<{ slug: string; votes: number; voted: boolean }>();
   const visible = Boolean(project);
   const trackedView = useRef<{ segment: string; sent: Promise<unknown> } | null>(null);
@@ -143,11 +152,15 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
       api(`/projects/${segment}/event`, { method: "POST", body: JSON.stringify({ kind: "click" }), keepalive: true }),
     ).catch(() => {});
   };
+  const preview = project.preview && deadline !== expired ? project.preview : null;
+  const previewLink = preview && <a className="button primary" href={preview.url} target="_blank" rel="noopener noreferrer" onClick={trackClick}>
+    {t("Open preview")} <ArrowUpRightIcon aria-hidden size={17} />
+  </a>;
   const visit = project.website
     ? <a className="button primary" href={project.website} target="_blank" rel="noopener noreferrer" onClick={trackClick}>
       {t("Visit product")} <ArrowUpRightIcon aria-hidden size={17} weight="bold" className={styles.flipRtl} />
     </a>
-    : <a className="button primary" href="#comments">{t("Leave a comment")}</a>;
+    : previewLink || <a className="button primary" href="#comments">{t("Leave a comment")}</a>;
   const onVote = (result: { votes: number; voted: boolean }) => setVote({ slug, ...result });
 
   return (
@@ -157,6 +170,8 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
       label={<><StageChip stage={project.stage} />{project.stage === "open-source" && <OpenSourceBadge />}</>}
       action={<div className={styles.productActions}>
         {visit}
+        {project.website && preview?.url !== project.website && previewLink}
+        {owned && !preview && suggestDeployment(project) && <Link className="button primary" href={`/deployments?project=${segment}`}>{t("Deploy this project")}</Link>}
         <Vote key={slug} project={currentProject} variant="wide" onVote={onVote} />
         <ShareProject name={project.name} />
         {project.githubUrl && <a className="button" href={project.githubUrl} target="_blank" rel="noopener noreferrer">
@@ -165,6 +180,7 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
         {project.links?.map((link) => <ProjectLinkButton key={link.url} link={link} />)}
         {owned && <Link className="button" href={`/submit?edit=${segment}`}><PencilSimpleIcon size={17} weight="bold" aria-hidden />{t("Edit product")}</Link>}
       </div>}>
+      {preview && <p className={styles.previewNote}>{t("Temporary preview until {time} Tehran time", { time: new Date(preview.expiresAt).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran", hour12: false }) })}</p>}
       <dl className={styles.statusStrip} aria-label={t("Launch details")}>
         <div><dt>{t("Votes")}</dt><dd><ArrowFatUpIcon size={18} weight="fill" aria-hidden /><bdi>{formatNumber(currentProject.votes)}</bdi></dd></div>
         <div data-level={level}><dt>{t("Project level")}</dt><dd><TrophyIcon size={18} weight="fill" aria-hidden />{t(getProjectLevel(currentProject.votes).name)}</dd></div>

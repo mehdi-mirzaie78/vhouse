@@ -1,0 +1,187 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { createApp } from '../src/app';
+import { Database } from '../src/database';
+import { AgentApiKeys } from '../src/agent-api-keys';
+import { DeploymentRequests } from '../src/deployments/requests';
+import { DeploymentConnections } from '../src/deployments/connections';
+import { newToken, tokenHash } from '../src/identity';
+import { encryptSecret } from '../src/secrets';
+
+test('prompt requests: no project, exact prompt, agent claims, inline answers, publication and atomic deployment', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'vhouse-request-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  process.env.DATABASE_URL = `file:${join(directory, 'test.db')}`;
+  process.env.APP_ORIGIN = 'http://localhost:3000';
+  process.env.COOKIE_SECURE = 'false';
+  process.env.DEPLOYMENT_WORKER_ENABLED = 'false';
+  process.env.INTEGRATION_ENCRYPTION_KEY = 'ab'.repeat(32);
+  await writeFile(join(directory, 'test.db'), '');
+  execFileSync('prisma', ['db', 'push'], { stdio: 'pipe' });
+  const app = await createApp(false);
+  t.after(() => app.close());
+  await app.listen(0, '127.0.0.1');
+  const base = await app.getUrl(), db = app.get(Database), requests = app.get(DeploymentRequests);
+  const owner = await db.user.create({ data: { email: 'prompt-owner@example.test', handle: 'prompt-owner', name: 'Fictional maker' } });
+  const stranger = await db.user.create({ data: { email: 'prompt-stranger@example.test', handle: 'prompt-stranger', name: 'Another maker' } });
+  const session = newToken();
+  await db.session.create({ data: { userId: owner.id, tokenHash: tokenHash(session), expiresAt: new Date(Date.now() + 3600000) } });
+  async function http(path: string, method = 'GET', body?: unknown, cookie = `vhouse_session=${session}`, origin = 'http://localhost:3000') {
+    const response = await fetch(`${base}/deployments${path}`, { method, headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: response.status, data: await response.json() as any };
+  }
+  const prompt = '  یک تابلو بازخورد بساز\nUse my local code, initialize Git, and deploy the API too.  ';
+  const input = { prompt, authorize: true, requestKey: randomUUID(), hosting: 'railway' };
+  assert.equal((await http('/requests', 'POST', input, '')).status, 401);
+  assert.equal((await http('/requests', 'POST', input, undefined, 'https://other.example.test')).status, 403);
+  assert.equal((await http('/requests', 'POST', { ...input, authorize: false })).status, 400);
+  assert.equal((await http('/requests', 'POST', { ...input, prompt: '   ' })).status, 400);
+  const created = await http('/requests', 'POST', input);
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+  assert.equal(created.data.prompt, prompt);
+  assert.equal(created.data.projectId, null);
+  assert.equal(created.data.status, 'queued');
+  assert.equal((await http('/requests', 'POST', input)).data.id, id);
+  assert.equal((await http('/requests', 'POST', { ...input, prompt: 'different' })).status, 409);
+  assert.ok(!(await db.deploymentRequest.findUniqueOrThrow({ where: { id } })).encryptedInput.includes(prompt));
+  assert.equal(JSON.stringify((await http('/requests')).data).includes('encryptedInput'), false);
+  assert.deepEqual(await requests.list(stranger.id), []);
+  await assert.rejects(() => requests.claim(stranger.id, 'other-agent', id), /not found/);
+
+  const key = await app.get(AgentApiKeys).create(owner.id, { name: 'Prompt test agent', allowDeployments: true });
+  const client = new Client({ name: 'prompt-test', version: '1' });
+  await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${key.token}` } } }));
+  t.after(() => client.close());
+  const tools = await client.listTools();
+  for (const name of ['start_deployment_request', 'answer_deployment_request', 'read_deployment_requests', 'claim_deployment_request', 'publish_deployment_project', 'deploy_requested_application']) assert.ok(tools.tools.some(tool => tool.name === name), name);
+  async function invoke(name: string, args: Record<string, unknown>) {
+    const response = await client.callTool({ name, arguments: args });
+    return { error: Boolean(response.isError), data: JSON.parse((response.content as Array<{ text: string }>)[0].text) };
+  }
+  assert.equal((await invoke('start_deployment_request', input)).data.id, id);
+  const missingHosting = await invoke('read_deployment_destinations', { provider: 'railway' });
+  assert.equal(missingHosting.error, true);
+  assert.equal(missingHosting.data.code, 'reconnect_required');
+  assert.equal(missingHosting.data.connectionUrl, 'http://localhost:3000/deployments');
+  assert.equal((await invoke('read_deployment_requests', { requestId: id })).data[0].prompt, prompt);
+  const claimed = await invoke('claim_deployment_request', { requestId: id });
+  assert.equal(claimed.error, false);
+  assert.equal(claimed.data.prompt, prompt);
+  assert.match(claimed.data.instructions, /initialize Git/);
+  await assert.rejects(() => requests.claim(owner.id, 'different-agent', id), /Another agent/);
+  assert.equal((await http(`/requests/${id}`, 'DELETE')).status, 409);
+  const clientId = (await db.deploymentRequest.findUniqueOrThrow({ where: { id } })).agentClientId!;
+  await requests.progress(owner.id, clientId, { requestId: id, status: 'waiting_for_input', question: 'Which repository should I use?' });
+  const waiting = (await http('/requests')).data[0];
+  assert.equal(waiting.status, 'waiting_for_input');
+  const answer = { answer: 'Use the current authorized workspace.', revision: waiting.revision };
+  assert.equal((await http(`/requests/${id}/answer`, 'POST', { ...answer, revision: answer.revision - 1 })).status, 409);
+  assert.equal((await invoke('answer_deployment_request', { requestId: id, ...answer })).data.status, 'queued');
+  assert.equal((await http(`/requests/${id}/answer`, 'POST', answer)).status, 409);
+  const resumed = await requests.claim(owner.id, clientId, id);
+  assert.equal(resumed.answers[0].answer, answer.answer);
+  assert.equal(resumed.prompt, prompt);
+  const projectPayload = { name: 'Fictional feedback board', tagline: 'A feedback board for fictional testers', description: 'Public details only. A fictional application for this isolated deployment test.', category: 'dev', stage: 'building', tags: ['feedback'] };
+  const publication = await invoke('publish_deployment_project', { requestId: id, project: projectPayload });
+  assert.equal(publication.error, false, JSON.stringify(publication.data));
+  const project = publication.data;
+  assert.equal((await invoke('publish_deployment_project', { requestId: id, project: projectPayload })).data.id, project.id);
+  assert.equal(await db.project.count({ where: { makerId: owner.id } }), 1);
+  assert.equal(await db.projectImage.count({ where: { projectId: project.id } }), 1);
+  assert.equal((await db.project.findUniqueOrThrow({ where: { id: project.id } })).description.includes(prompt), false);
+
+  const connections = app.get(DeploymentConnections);
+  connections.token = async () => 'test-only-token';
+  for (const provider of ['railway', 'cloudflare']) await db.deploymentConnection.create({ data: { userId: owner.id, provider, externalId: `${provider}-account`, label: 'Fictional account', encryptedTokens: encryptSecret('{}') } });
+  async function target(provider: string, role: string) {
+    return db.deploymentTarget.create({ data: { userId: owner.id, projectId: project.id, provider, name: role, repository: 'fictional/feedback', branch: 'main', hostingAccountId: `${provider}-account`, encryptedConfig: encryptSecret(JSON.stringify({ serviceRole: role })), remote: {} } });
+  }
+  const web = await target('railway', 'web'), api = await target('railway', 'api'), wrongProvider = await target('cloudflare', 'fullstack');
+  await assert.rejects(() => requests.deploy(owner.id, clientId, id, [wrongProvider.id]), /hosting provider/);
+  await assert.rejects(() => requests.deploy(owner.id, clientId, id, [web.id]), /frontend alone/);
+  assert.equal(await db.deploymentRun.count(), 0);
+  const submitted = await invoke('deploy_requested_application', { requestId: id, targetIds: [web.id, api.id] });
+  assert.equal(submitted.error, false, JSON.stringify(submitted.data));
+  assert.equal(submitted.data.runIds.length, 2);
+  assert.equal((await invoke('deploy_requested_application', { requestId: id, targetIds: [web.id, api.id] })).error, false);
+  assert.equal(await db.deploymentRun.count(), 2);
+  assert.equal((await requests.list(owner.id, id))[0].status, 'deploying');
+  await db.deploymentRun.updateMany({ data: { status: 'succeeded', url: 'https://fictional.example.test' } });
+  assert.equal((await requests.list(owner.id, id))[0].status, 'succeeded');
+  assert.equal((await requests.list(owner.id, id))[0].url, 'https://fictional.example.test/');
+  assert.equal((await invoke('update_deployment_request', { requestId: id, status: 'preparing' })).error, true);
+
+  const direct = await requests.create(owner.id, { ...input, hosting: 'automatic', projectId: project.id, requestKey: randomUUID() });
+  await requests.claim(owner.id, clientId, direct.id);
+  const origin = 'https://test.member.workers.dev';
+  await assert.rejects(requests.verifyWorker(owner.id, 'other-client', direct.id, origin), /Claim/);
+  await assert.rejects(requests.verifyWorker(owner.id, clientId, direct.id, origin + '.example.org'), /invalid_provider_url/);
+  const previousFetch = globalThis.fetch;
+  const previousProxy = process.env.DEPLOY_HTTPS_PROXY;
+  delete process.env.DEPLOY_HTTPS_PROXY;
+  try {
+    globalThis.fetch = async () => Response.json({ requestId: randomUUID() });
+    await assert.rejects(requests.verifyWorker(owner.id, clientId, direct.id, origin), /worker_verification_failed/);
+    globalThis.fetch = async url => String(url).endsWith('.json') ? Response.json({ requestId: direct.id }) : new Response('Live');
+    await assert.rejects(requests.verifyWorker(owner.id, clientId, direct.id, origin, new Date(Date.now() + 7200000)), /deadline/);
+    const expires = new Date(Date.now() + 3500000);
+    const preview = await requests.verifyWorker(owner.id, clientId, direct.id, origin, expires);
+    const guestProject = async () => (await previousFetch(base + '/projects/' + project.slug)).json() as Promise<any>;
+    const guest = await guestProject();
+    assert.deepEqual(guest.preview, { url: origin, expiresAt: expires.toISOString() });
+    assert.equal(guest.website, '');
+    assert.equal(JSON.stringify(guest).includes(direct.id), false);
+    await db.deploymentRequest.update({ where: { id: direct.id }, data: { leaseUntil: new Date(0) } });
+    assert.equal((await guestProject()).preview, null);
+    await db.deploymentRequest.update({ where: { id: direct.id }, data: { leaseUntil: expires } });
+    assert.equal(preview.status, 'waiting_for_input');
+    assert.equal(preview.previewExpiresAt?.getTime(), expires.getTime());
+    await assert.rejects(requests.verifyWorker(owner.id, clientId, direct.id, origin), /Claim/);
+    await requests.answer(owner.id, direct.id, { revision: preview.revision, answer: 'I completed the claim.' });
+    await requests.claim(owner.id, clientId, direct.id);
+    assert.equal((await requests.verifyWorker(owner.id, clientId, direct.id, origin)).status, 'succeeded');
+    assert.equal((await guestProject()).website, origin);
+    assert.equal((await guestProject()).preview, null);
+    assert.deepEqual((await requests.list(owner.id, direct.id))[0].urls, [origin]);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousProxy !== undefined) process.env.DEPLOY_HTTPS_PROXY = previousProxy;
+  }
+
+  // Confirmed failures can be repaired in the same request; uncertain submissions cannot.
+  await db.deploymentTarget.updateMany({ data: { activeRunId: null } });
+  const retryRequest = await requests.create(owner.id, { ...input, projectId: project.id, requestKey: randomUUID() });
+  await requests.claim(owner.id, clientId, retryRequest.id);
+  const firstAttempt = await requests.deploy(owner.id, clientId, retryRequest.id, [web.id, api.id]);
+  const firstRunIds = firstAttempt.runIds as string[];
+  await db.deploymentRun.update({ where: { id: firstRunIds[0] }, data: { status: 'failed' } });
+  await db.deploymentRun.update({ where: { id: firstRunIds[1] }, data: { status: 'needs_attention' } });
+  assert.equal((await requests.list(owner.id, retryRequest.id))[0].status, 'failed');
+  await assert.rejects(() => requests.claim(owner.id, clientId, retryRequest.id), /uncertain or active/);
+  await db.deploymentRun.update({ where: { id: firstRunIds[1] }, data: { status: 'succeeded', url: 'https://fictional-api.example.test' } });
+  await db.deploymentTarget.updateMany({ data: { activeRunId: null } });
+  await requests.claim(owner.id, clientId, retryRequest.id);
+  const retryAttempt = await requests.deploy(owner.id, clientId, retryRequest.id, [web.id, api.id]);
+  assert.notDeepEqual(retryAttempt.runIds, firstRunIds);
+  await db.deploymentRun.updateMany({ where: { id: { in: retryAttempt.runIds as string[] } }, data: { status: 'succeeded', url: 'https://fictional-retry.example.test' } });
+  assert.equal((await requests.list(owner.id, retryRequest.id))[0].status, 'succeeded');
+
+  const otherProject = await db.project.create({ data: { makerId: stranger.id, name: 'Other project', slug: 'other-prompt-project', tagline: 'Fictional project', description: 'An isolated fictional project.', category: 'dev', stage: 'building', website: '', art: 'code', tags: [] } });
+  assert.equal((await http('/requests', 'POST', { ...input, requestKey: randomUUID(), projectId: otherProject.id })).status, 404);
+  const pending = await requests.create(owner.id, { ...input, requestKey: randomUUID() });
+  await requests.cancel(owner.id, pending.id);
+  await assert.rejects(() => requests.claim(owner.id, clientId, pending.id), /no longer queued/);
+  const expired = await requests.create(owner.id, { ...input, requestKey: randomUUID() });
+  await requests.claim(owner.id, clientId, expired.id);
+  await db.deploymentRequest.update({ where: { id: expired.id }, data: { leaseUntil: new Date(0) } });
+  assert.equal((await requests.list(owner.id, expired.id))[0].errorCode, 'agent_interrupted');
+  await assert.rejects(() => requests.claim(owner.id, 'next-agent', expired.id), /no longer queued/);
+});

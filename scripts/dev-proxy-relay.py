@@ -5,6 +5,7 @@ Stop this process when local development stops. Never bind it to a public addres
 """
 import argparse
 import ipaddress
+import re
 import select
 import socket
 import socketserver
@@ -33,7 +34,7 @@ class Relay(socketserver.BaseRequestHandler):
                 return
             header.extend(chunk)
         parts = bytes(header).split(b"\r\n", 1)[0].decode("ascii", errors="replace").split()
-        if len(parts) != 3 or parts[0] != "CONNECT" or parts[1] not in allowed:
+        if len(parts) != 3 or parts[0] != "CONNECT" or (parts[1] not in allowed and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev:443", parts[1])):
             self.request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
             return
         with socket.create_connection(("127.0.0.1", args.upstream_port), timeout=10) as upstream:

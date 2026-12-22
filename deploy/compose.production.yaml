@@ -1,10 +1,4 @@
 services:
-  migrate:
-    build:
-      context: ${VHOUSE_BACKEND_DIR:?Set VHOUSE_BACKEND_DIR}
-  api:
-    build:
-      context: ${VHOUSE_BACKEND_DIR:?Set VHOUSE_BACKEND_DIR}
   caddy:
     labels:
       com.vhouse.edge.config: "${VHOUSE_EDGE_CONFIG_HASH:-}"

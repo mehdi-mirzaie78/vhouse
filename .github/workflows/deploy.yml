@@ -27,7 +27,7 @@ jobs:
       web_sha: ${{ steps.revisions.outputs.web_sha }}
       api_sha: ${{ steps.revisions.outputs.api_sha }}
     steps:
-      - name: Pin both main revisions and check CI
+      - name: Pin the main revision and check CI
         id: revisions
         env:
           WEB_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -36,33 +36,23 @@ jobs:
           set -euo pipefail
 
           web_main=$(gh api repos/vhouse-community/vhouse/git/ref/heads/main --jq .object.sha)
-          api_sha=$(git ls-remote --exit-code https://github.com/vhouse-community/vhouse-backend.git refs/heads/main | cut -f 1)
           if [[ "$WEB_SHA" != "$web_main" ]]; then
-            echo "::error::Frontend main advanced. Use the latest deployment run."
+            echo "::error::Main advanced. Use the latest deployment run."
             exit 1
           fi
-          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ && "$api_sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
           runs="actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
           gh api "repos/vhouse-community/vhouse/$runs&head_sha=$WEB_SHA" |
             jq -e --arg sha "$WEB_SHA" 'any(.workflow_runs[]; .head_sha == $sha)' >/dev/null ||
-            { echo "::error::Frontend main revision needs successful CI."; exit 1; }
-          backend_ci() {
-            curl --fail --silent --show-error --max-time 20 "$@" \
-              "https://api.github.com/repos/vhouse-community/vhouse-backend/$runs&head_sha=$api_sha" |
-              jq -e --arg sha "$api_sha" 'any(.workflow_runs[]; .head_sha == $sha)' >/dev/null
-          }
-          backend_ci -H "Authorization: Bearer $GH_TOKEN" ||
-            backend_ci ||
-            { sleep 20; backend_ci; } ||
-            { echo "::error::Backend main revision needs successful CI or the GitHub API is rate limited. Run the deployment again after backend CI passes."; exit 1; }
-
-          printf 'web_sha=%s\napi_sha=%s\n' "$WEB_SHA" "$api_sha" >> "$GITHUB_OUTPUT"
-          printf '### Revisions awaiting production approval\n\n- Frontend: `%s`\n- Backend: `%s`\n' \
-            "$WEB_SHA" "$api_sha" >> "$GITHUB_STEP_SUMMARY"
+            { echo "::error::Main revision needs successful CI."; exit 1; }
+          printf 'web_sha=%s\n' "$WEB_SHA" >> "$GITHUB_OUTPUT"
+          printf 'api_sha=%s\n' "$WEB_SHA" >> "$GITHUB_OUTPUT"
+          printf '### Revision awaiting production approval\n\n- V-House: `%s`\n' \
+            "$WEB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    name: Deploy approved revisions
+    name: Deploy approved revision
     needs: prepare
     environment: production
     concurrency:
@@ -93,13 +83,15 @@ jobs:
           : "${DEPLOY_USER:?Set production DEPLOY_USER}"
           : "${SSH_KEY:?Set production DEPLOY_SSH_KEY}"
           : "${SSH_KNOWN_HOSTS:?Set production DEPLOY_SSH_KNOWN_HOSTS}"
-          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ && "$API_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ && "$API_SHA" == "$WEB_SHA" ]]
 
           umask 077
           ssh_dir=$(mktemp -d)
           trap 'rm -rf -- "$ssh_dir"' EXIT
           printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          # Keep the existing installed release gateway compatible while
+          # treating the monorepo revision as the source for every service.
           printf '%s %s\n' "$WEB_SHA" "$API_SHA" |
             ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
               -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \

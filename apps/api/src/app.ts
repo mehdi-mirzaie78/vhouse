@@ -1,3 +1,4 @@
+import { DeploymentRequests } from "./deployments/requests";
 import { DeploymentsController } from "./deployments/controller";
 import { DeploymentsService } from "./deployments/service";
 import { DeploymentConnections } from "./deployments/connections";
@@ -46,7 +47,7 @@ class HealthController {
   controllers: [
     DeploymentsController, AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
   ],
-  providers: [DeploymentsService, DeploymentConnections, HostingHttp, HostingAdapters, RailwayAdapter, CloudflareAdapter, Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
+  providers: [DeploymentRequests, DeploymentsService, DeploymentConnections, HostingHttp, HostingAdapters, RailwayAdapter, CloudflareAdapter, Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
 })
 class AppModule {}
 

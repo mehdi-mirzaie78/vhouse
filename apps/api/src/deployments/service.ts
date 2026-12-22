@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Database, isConflict } from "../database";
 import { databaseUrl } from "../database-url";
 import { decryptSecret, encryptSecret } from "../secrets";
-import { createTarget, hostProvider, refs, targetConfig, type HostProvider, type TargetConfig } from "./contracts";
+import { createTarget, hostProvider, publicUrl, refs, targetConfig, type HostProvider, type TargetConfig } from "./contracts";
 import { DeploymentConnections } from "./connections";
 import { HostingAdapters, type DeploymentContext } from "./providers";
 import { HostingError } from "./http";
@@ -29,7 +29,11 @@ export class DeploymentsService implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() { this.stopping = true; if (this.timer) clearInterval(this.timer); await this.pending; }
 
   async overview(userId: string) {
-    const [connections, projects, targets] = await Promise.all([
+    const [uploads, connections, projects, targets] = await Promise.all([
+      this.db.deploymentRequest.findMany({
+        where: { userId, project: canOwn(userId), OR: [{ status: "succeeded" }, { status: "waiting_for_input", leaseUntil: { gt: new Date() } }], url: { endsWith: ".workers.dev" } },
+        select: { projectId: true, url: true, runIds: true, status: true, leaseUntil: true }, orderBy: { updatedAt: "desc" }, take: 30,
+      }),
       this.connections.list(userId),
       this.db.project.findMany({ where: canOwn(userId), select: { id: true, name: true, slug: true, repositoryUrl: true }, orderBy: { updatedAt: "desc" }, take: 100 }),
       this.db.deploymentTarget.findMany({ where: { userId, project: canOwn(userId) }, orderBy: { createdAt: "desc" }, take: 100, select: {
@@ -37,7 +41,10 @@ export class DeploymentsService implements OnModuleInit, OnModuleDestroy {
         runs: { orderBy: { createdAt: "desc" }, take: 10, select: runSelect },
       } }),
     ]);
-    return { connections, projects, targets: targets.map(({ encryptedConfig, ...target }) => ({ ...target, serviceRole: this.config(encryptedConfig).serviceRole })) };
+    const previewLinks = uploads.filter(row => row.status === "waiting_for_input").map(row => ({ projectId: row.projectId, url: row.url, expiresAt: row.leaseUntil }));
+    const workerLinks = uploads.filter(row => row.status === "succeeded" && Array.isArray(row.runIds) && !row.runIds.length && row.url?.startsWith("https://"))
+      .map(({ projectId, url }) => ({ projectId, url }));
+    return { previewLinks, workerLinks, connections, projects, targets: targets.map(({ encryptedConfig, ...target }) => ({ ...target, serviceRole: this.config(encryptedConfig).serviceRole })) };
   }
 
   async destinations(userId: string, provider: HostProvider, accountId?: string, page = 1) {
@@ -164,9 +171,13 @@ export class DeploymentsService implements OnModuleInit, OnModuleDestroy {
 
   private async finish(runId: string, owner: string, status: string, data: { externalId?: string; url?: string; errorCode?: string } = {}) {
     await this.db.$transaction(async tx => {
-      const run = await tx.deploymentRun.findFirst({ where: { id: runId, leaseOwner: owner }, select: { targetId: true } });
+      const run = await tx.deploymentRun.findFirst({ where: { id: runId, leaseOwner: owner }, select: { targetId: true, url: true, target: { select: { userId: true, projectId: true, encryptedConfig: true } } } });
       if (!run) return;
       const updated = await tx.deploymentRun.updateMany({ where: { id: runId, leaseOwner: owner }, data: { ...data, status, leaseOwner: null, leaseUntil: null, finishedAt: new Date() } });
+      const website = publicUrl(data.url ?? run.url);
+      if (updated.count && status === "succeeded" && website && this.config(run.target.encryptedConfig).serviceRole !== "api") {
+        await tx.project.updateMany({ where: { id: run.target.projectId, website: "", ...canOwn(run.target.userId) }, data: { website } });
+      }
       if (updated.count) await tx.deploymentTarget.updateMany({ where: { id: run.targetId, activeRunId: runId }, data: { activeRunId: null } });
     });
   }
@@ -222,8 +233,10 @@ export class DeploymentsService implements OnModuleInit, OnModuleDestroy {
         const result = row.status === "queued" ? await adapter.submit(c) : await adapter.status(c, run.externalId!);
         if (result.status !== "building") await this.finish(row.id, owner, result.status, { externalId: result.externalId, url: result.url, errorCode: result.status === "failed" ? "build_failed" : undefined });
         else if (Date.now() - run.createdAt.getTime() > 24 * 3600_000) await this.finish(row.id, owner, "needs_attention", { errorCode: "monitoring_timeout" });
+        // Check a freshly submitted build after one worker interval so small apps
+        // can return their link quickly. Ongoing builds retain 15-second polling.
         else await this.db.deploymentRun.updateMany({ where: { id: row.id, leaseOwner: owner }, data: {
-          status: "building", externalId: result.externalId, url: result.url, errorCode: null, pollFailures: 0, nextPollAt: new Date(Date.now() + 15_000), leaseOwner: null, leaseUntil: null,
+          status: "building", externalId: result.externalId, url: result.url, errorCode: null, pollFailures: 0, nextPollAt: new Date(Date.now() + (row.status === "queued" ? 5_000 : 15_000)), leaseOwner: null, leaseUntil: null,
         } });
       } catch (error) {
         const code = error instanceof HostingError ? error.code : "deployment_operation_failed";

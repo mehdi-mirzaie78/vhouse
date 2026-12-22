@@ -1,10 +1,11 @@
 'use client';
 
+import { useMcpEndpoint } from './use-mcp-endpoint';
 import { useEffect, useId, useState } from 'react';
 import Link from "../ui/locale-link";
 import { ArrowUpRight, Check, ChevronDown, Copy, ShieldCheck, Terminal } from 'lucide-react';
 import { useTranslator } from '../ui/locale-provider';
-import { agentSetupPrompt, agentTasks, type AgentTask } from '../../lib/agent-tasks';
+import { agentTaskPrompt, agentSetupPrompt, agentTasks, type AgentTask } from '../../lib/agent-tasks';
 import s from './agent.module.css';
 
 export function AgentHint({ task }: { task: AgentTask }) {
@@ -12,10 +13,9 @@ export function AgentHint({ task }: { task: AgentTask }) {
   const titleId = useId();
   const setupPath = `/mcp?task=${task}`;
   const [feedback, setFeedback] = useState<'copied' | 'error' | null>(null);
-  const [setupUrl, setSetupUrl] = useState('');
-  const prompt = setupUrl ? agentSetupPrompt(task, setupUrl, t) : t(agentTasks[task].prompt);
+  const setupUrl = useMcpEndpoint();
+  const prompt = setupUrl ? agentSetupPrompt(task, setupUrl, t) : agentTaskPrompt(task, t);
 
-  useEffect(() => { setSetupUrl(new URL(setupPath, window.location.origin).href); }, [setupPath]);
   useEffect(() => {
     if (!feedback) return;
     const timer = setTimeout(() => setFeedback(null), 4000);

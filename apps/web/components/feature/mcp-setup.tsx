@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMcpEndpoint } from './use-mcp-endpoint';
+import { useEffect, useRef, useState } from 'react';
 import Link from "../ui/locale-link";
 import { Tabs } from 'radix-ui';
-import { ArrowUpRight, Bot, Check, Copy, FilePenLine, FolderOpen, FolderPlus, Link2, LoaderCircle, RefreshCw, ShieldCheck, Terminal, UserRound, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Bot, Check, Copy, FilePenLine, FolderOpen, FolderPlus, Link2, LoaderCircle, RefreshCw, Rocket, Trash2, X, ShieldCheck, Terminal, UserRound, type LucideIcon } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { Maker } from '../../lib/types';
 import { agentSetupPrompt, agentTasks, type AgentTask } from '../../lib/agent-tasks';
@@ -14,11 +15,36 @@ import s from './agent.module.css';
 
 type Connection = { id: string; name: string; expiresAt: string | null };
 export type AgentDraft = { id: string; kind: string; status: string; agentName?: string; payload: Record<string, unknown>; revision: number; expiresAt: string; createdAt: string; result?: { url?: string } | null };
-const taskGroups: { heading: string; icon: LucideIcon; tasks: AgentTask[] }[] = [
-  { heading: 'Projects', icon: FolderOpen, tasks: ['my_projects', 'project', 'deployment'] },
-  { heading: 'Project changes', icon: FilePenLine, tasks: ['project_update', 'project_delete'] },
-  { heading: 'Profile', icon: UserRound, tasks: ['profile'] },
+const requests: { key: AgentTask; icon: LucideIcon; summary: string }[] = [
+  { key: 'deployment', icon: Rocket, summary: 'Get a free Cloudflare preview and a private link to claim it within 60 minutes.' },
+  { key: 'project', icon: FolderPlus, summary: 'Turn your idea or repository into a project listing for review.' },
+  { key: 'my_projects', icon: FolderOpen, summary: 'Review your projects and find details worth updating.' },
+  { key: 'project_update', icon: FilePenLine, summary: 'Draft changes to a project description, images or links.' },
+  { key: 'profile', icon: UserRound, summary: 'Refresh your bio, skills and collaboration interests.' },
+  { key: 'project_delete', icon: Trash2, summary: 'Prepare a deletion request. You confirm it on V-House.' },
 ];
+
+function RequestCard({ item, endpoint, selected }: { item: typeof requests[number]; endpoint: string; selected: boolean }) {
+  const t = useTranslator();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { key, icon: Icon, summary } = item;
+  const title = t(agentTasks[key].title);
+  const prompt = endpoint ? agentSetupPrompt(key, endpoint, t) : '';
+  return <article className={s.promptCard} data-selected={selected || undefined} data-task={key}>
+    <h3><span className={s.promptIcon}><Icon size={19} aria-hidden /></span>{title}</h3>
+    <p>{t(summary)}</p>
+    <div className={s.requestActions}>
+      <CopyButton value={prompt} compact label="Copy request" accessibleLabel={t('Copy request for {name}', { name: title })} />
+      <button type="button" className={s.previewAction} aria-haspopup="dialog" disabled={!prompt}
+        aria-label={t('View request for {name}', { name: title })} onClick={() => dialog.current?.showModal()}>{t('View text')}</button>
+    </div>
+    <dialog ref={dialog} className={s.requestDialog} aria-label={title}>
+      <header><strong>{title}</strong><button type="button" className="icon-button" aria-label={t('Close')} onClick={() => dialog.current?.close()}><X size={18} aria-hidden /></button></header>
+      <div tabIndex={0} dir="auto" className={s.requestText}>{prompt}</div>
+      <CopyButton value={prompt} label="Copy request" />
+    </dialog>
+  </article>;
+}
 
 function CopyButton({ value, label, compact = false, iconOnly = false, accessibleLabel }: { value: string; label: string; compact?: boolean; iconOnly?: boolean; accessibleLabel?: string }) {
   const t = useTranslator();
@@ -31,10 +57,11 @@ function CopyButton({ value, label, compact = false, iconOnly = false, accessibl
     catch { setError(t('Copy is unavailable. Select and copy the text instead.')); }
   }
   return <div className={s.copyAction}>
-    <button className={iconOnly ? 'icon-button' : `button ${compact ? '' : 'primary'}`} type="button" disabled={!value} onClick={copy} aria-label={accessibleLabel ?? t(label)} title={iconOnly ? accessibleLabel ?? t(label) : undefined}>
+    <button className={iconOnly ? 'icon-button' : `button ${compact ? '' : 'primary'}`} type="button" disabled={!value} onClick={copy} aria-label={copied ? t('Copied') : accessibleLabel ?? t(label)} title={iconOnly ? accessibleLabel ?? t(label) : undefined}>
       {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{!iconOnly && t(copied ? 'Copied' : label)}
     </button>
-    <span className={s.copyFeedback} role="status">{copied ? t('Copied to clipboard.') : error}</span>
+    <span className={s.copyFeedback} role="status">{copied && iconOnly ? t('Copied to clipboard.') : error}</span>
+    {error && <textarea readOnly dir="auto" aria-label={t(label)} value={value} onFocus={event => event.currentTarget.select()} />}
   </div>;
 }
 
@@ -102,7 +129,7 @@ function ClientSetup({ endpoint }: { endpoint: string }) {
 export function McpSetup({ task }: { task?: string }) {
   const t = useTranslator(), f = useFormats();
   const [version, setVersion] = useState(0), [busyId, setBusyId] = useState<string | null>(null), [error, setError] = useState('');
-  const [endpoint, setEndpoint] = useState('');
+  const endpoint = useMcpEndpoint();
   const connections = useResource<Connection[]>('/agent/connections', version);
   const drafts = useResource<AgentDraft[]>('/agent/drafts', version);
   const me = useResource<Maker | null>('/auth/me', version);
@@ -110,28 +137,6 @@ export function McpSetup({ task }: { task?: string }) {
   const signInUrl = `/login?next=${encodeURIComponent(`/mcp?task=${selectedKey}`)}`;
   const signedOut = isApiStatus(connections.error, 401);
   const pending = drafts.data?.filter(d => d.status === 'pending' && Date.parse(d.expiresAt) > Date.now()) ?? [];
-  useEffect(() => {
-    const controller = new AbortController();
-    // The protected-resource URL must match the API's OAuth audience, including its hostname.
-    async function loadEndpoint() {
-      try {
-        const response = await fetch('/.well-known/oauth-protected-resource/api/mcp', {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
-        });
-        if (!response.ok) throw new Error('MCP metadata unavailable');
-        const { resource } = await response.json();
-        const url = new URL(resource);
-        if (!['http:', 'https:'].includes(url.protocol) || url.pathname !== '/api/mcp') {
-          throw new Error('Invalid MCP resource');
-        }
-        if (!controller.signal.aborted) setEndpoint(`${url.origin}/api/mcp`);
-      } catch {
-        if (!controller.signal.aborted) setEndpoint(`${window.location.origin}/api/mcp`);
-      }
-    }
-    void loadEndpoint();
-    return () => controller.abort();
-  }, []);
   async function revoke(id: string) {
     setBusyId(id); setError('');
     try { await api(`/agent/connections/${encodeURIComponent(id)}`, { method: 'DELETE' }); setVersion(v => v + 1); }
@@ -142,7 +147,7 @@ export function McpSetup({ task }: { task?: string }) {
     <header className={s.setupHeading}>
       <div>
         <h1>MCP</h1>
-        <p>{t('Connect an assistant to manage your vhouse projects and profile.')}</p>
+        <p>{t('Connect your AI assistant to V-House.')}</p>
       </div>
       <div className={s.setupActions}>
         <a className="button primary" href="#connect-agent"><Link2 size={16} aria-hidden />{t('Connect a client')}</a>
@@ -153,29 +158,19 @@ export function McpSetup({ task }: { task?: string }) {
     <div className={s.workspace}>
       <section id="agent-tasks" className={s.setupSection} aria-labelledby="tasks-heading">
         <div className={s.setupSectionHeading} id="agent-request">
-          <h2 id="tasks-heading">{t('Example requests')}</h2>
-          <p>{t('Copy a request and paste it into your MCP client.')}</p>
+          <h2 id="tasks-heading">{t('What would you like to do?')}</h2>
+          <p>{t('Copy a request and send it to your assistant. Each request includes the setup instructions.')}</p>
         </div>
         <div className={s.promptGrid}>
-          {taskGroups.map(({ heading, icon: Icon, tasks }) => <section className={s.promptCard} key={heading}>
-            <h3><span className={s.promptIcon}><Icon size={19} strokeWidth={1.7} aria-hidden /></span>{t(heading)}</h3>
-            <div className={s.promptRows}>
-              {tasks.map(key => {
-                const prompt = endpoint ? agentSetupPrompt(key, endpoint, t) : '';
-                return <div key={key} className={s.promptRow} data-selected={task && selectedKey === key ? '' : undefined}>
-                  <div><h4>{t(agentTasks[key].title)}</h4><p dir="auto">{t(agentTasks[key].prompt)}</p></div>
-                  <CopyButton value={prompt} label="Copy request" accessibleLabel={t('Copy request for {name}', { name: t(agentTasks[key].title) })} iconOnly />
-                </div>;
-              })}
-            </div>
-          </section>)}
+          {[...requests].sort((a, b) => task ? Number(b.key === selectedKey) - Number(a.key === selectedKey) : 0)
+            .map(item => <RequestCard key={item.key} item={item} endpoint={endpoint} selected={task === item.key} />)}
         </div>
       </section>
 
       <section className={s.capabilities} aria-labelledby="capabilities-heading">
         <h2 id="capabilities-heading">{t('MCP permissions')}</h2>
         <div><FolderPlus size={19} aria-hidden /><p>{t('Read the projects you own or co-own and your own profile.')}</p></div>
-        <div><ShieldCheck size={19} aria-hidden /><p>{t('Prepare project and profile changes for you to review and approve.')}</p></div>
+        <div><ShieldCheck size={19} aria-hidden /><p>{t('Review edits before they go live. The deployment request also authorizes listing and deploying your app.')}</p></div>
         {me.data?.canUseAdminMcp && <div><Bot size={19} aria-hidden /><p><strong>{t('Admin MCP tools are active for your roles.')}</strong> {t('Your connected assistant can manage blog posts, articles, projects, users, roles, community moderation, newsletter, advertising, and subscriptions according to your role permissions.')}</p></div>}
       </section>
 

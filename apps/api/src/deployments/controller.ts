@@ -8,6 +8,7 @@ import { DeploymentConnections } from "./connections";
 import { HostingError } from "./http";
 import { DeploymentsService } from "./service";
 
+import { DeploymentRequests } from "./requests";
 import { inspectRepository } from "./inspect";
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -30,9 +31,18 @@ class HostingExceptionFilter implements ExceptionFilter {
 @Controller("deployments")
 @UseFilters(HostingExceptionFilter)
 export class DeploymentsController {
-  constructor(@Inject(Auth) readonly auth: Auth, @Inject(DeploymentConnections) readonly connections: DeploymentConnections, @Inject(DeploymentsService) readonly service: DeploymentsService, @Inject(AgentActions) readonly actions: AgentActions) {}
+  constructor(@Inject(Auth) readonly auth: Auth, @Inject(DeploymentConnections) readonly connections: DeploymentConnections, @Inject(DeploymentsService) readonly service: DeploymentsService, @Inject(AgentActions) readonly actions: AgentActions, @Inject(DeploymentRequests) readonly requests: DeploymentRequests) {}
   @Get()
   async overview(@Req() req: Request) { return this.service.overview((await this.auth.require(req)).id); }
+
+  @Get("requests")
+  async requestsList(@Req() req: Request) { return this.requests.list((await this.auth.require(req)).id); }
+  @Post("requests")
+  async requestCreate(@Req() req: Request, @Body() body: unknown) { return this.requests.create((await this.auth.require(req)).id, body); }
+  @Post("requests/:id/answer")
+  async requestAnswer(@Req() req: Request, @Param("id") id: string, @Body() body: unknown) { return this.requests.answer((await this.auth.require(req)).id, id, body); }
+  @Delete("requests/:id")
+  async requestCancel(@Req() req: Request, @Param("id") id: string) { return this.requests.cancel((await this.auth.require(req)).id, id); }
 
   @Post("connections/:provider/authorize")
   authorize(@Req() req: Request, @Param("provider") provider: string, @Body() body: unknown) {

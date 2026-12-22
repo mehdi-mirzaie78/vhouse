@@ -32,6 +32,33 @@ export class HostingHttp {
       req.end(body);
     });
   }
+  // A fixed origin shape and path keep the public check separate from credentialed API calls.
+  async verifyWorker(origin: string, requestId: string) {
+    if (!/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev$/.test(origin))
+      throw new HostingError("invalid_provider_url");
+    for (const path of ["/.well-known/vhouse-deployment.json", "/"]) {
+      const response = await this.send(origin + path, { method: "GET" }).catch(() => { throw new HostingError("provider_unreachable"); });
+      try {
+        if (response.status !== 200) throw new HostingError("worker_verification_failed");
+        if (path === "/") continue;
+        const reader = response.body?.getReader();
+        if (!reader) throw new HostingError("worker_verification_failed");
+        try {
+          const chunks: Uint8Array[] = [];
+          let size = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            if ((size += value.length) > 1024) throw new Error();
+            chunks.push(value);
+          }
+          if (JSON.parse(Buffer.concat(chunks).toString()).requestId !== requestId) throw new Error();
+        } catch { throw new HostingError("worker_verification_failed"); }
+        finally { reader.releaseLock(); }
+      } finally { await response.body?.cancel().catch(() => undefined); }
+    }
+  }
+
   async request<T>(url: string, init: RequestInit = {}): Promise<T> {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port || !["api.cloudflare.com", "dash.cloudflare.com", "backboard.railway.com", "api.github.com", "github.com"].includes(parsed.hostname)) {

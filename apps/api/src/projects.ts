@@ -103,7 +103,13 @@ export class ProjectsController {
       include: projectInclude(user?.id),
     });
     if (!project) throw new NotFoundException("این پروژه پیدا نشد.");
-    return formatProject(project);
+    // Publish only the verified origin, never the request, member prompt or claim credentials.
+    const preview = await this.database.deploymentRequest.findFirst({
+      where: { projectId: project.id, user: { handle: { in: [project.maker.handle, ...project.coOwners.map(owner => owner.handle)] } },
+        status: "waiting_for_input", leaseUntil: { gt: new Date() }, url: { endsWith: ".workers.dev" } },
+      select: { url: true, leaseUntil: true }, orderBy: { updatedAt: "desc" },
+    });
+    return { ...formatProject(project), preview: preview ? { url: preview.url, expiresAt: preview.leaseUntil } : null };
   }
 
   @Get(":slug/images/:id")
