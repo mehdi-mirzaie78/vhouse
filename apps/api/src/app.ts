@@ -1,10 +1,10 @@
-import { DeploymentRequests } from "./deployments/requests";
+import { ContentCoverController } from "./content-covers";
 import { DeploymentsController } from "./deployments/controller";
+import { DeploymentRequests } from "./deployments/requests";
 import { DeploymentsService } from "./deployments/service";
 import { DeploymentConnections } from "./deployments/connections";
 import { HostingHttp } from "./deployments/http";
 import { HostingAdapters, RailwayAdapter, CloudflareAdapter } from "./deployments/providers";
-import { ContentCoverController } from "./content-covers";
 import { Controller, Get, Inject, Module, ServiceUnavailableException } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { json, type Application, type NextFunction, type Request, type Response } from "express";
@@ -19,6 +19,8 @@ import { DashboardController, ProjectsController } from "./projects";
 import { SetupsController } from "./setups";
 import { ToolsController } from "./tools";
 import { HubController } from "./hub";
+import { BlogDraftsController } from "./blog-drafts";
+import { BlogImageReadController, BlogImageUploadController } from "./blog-images";
 import { McpController, mountMcp } from "./mcp";
 import { AgentOAuth } from "./agent-oauth";
 import { AgentActions } from "./agent-actions";
@@ -45,6 +47,7 @@ class HealthController {
 
 @Module({
   controllers: [
+    BlogDraftsController, BlogImageReadController, BlogImageUploadController,
     DeploymentsController, AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
   ],
   providers: [DeploymentRequests, DeploymentsService, DeploymentConnections, HostingHttp, HostingAdapters, RailwayAdapter, CloudflareAdapter, Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
@@ -102,6 +105,7 @@ export async function createApp(logger: boolean = true) {
   const projectBody = json({ limit: "4mb" });
   app.use((request: Request, response: Response, next: NextFunction) => {
     const uploads = (request.method === "POST" && /^\/(projects|mcp|admin\/(articles|projects|posts|setups))\/?$/i.test(request.path))
+      || (request.method === "POST" && /^\/me\/blog-images\/?$/i.test(request.path))
       || (request.method === "PATCH" && /^\/(projects|agent\/drafts|admin\/(articles|projects|posts|setups))\/[^/]+\/?$/i.test(request.path));
     const coverUpload = request.method === "PUT" && /^\/admin\/(?:tools|articles)\/[^/]+\/cover\/?$/i.test(request.path);
     if (uploads || coverUpload) projectBody(request, response, next);

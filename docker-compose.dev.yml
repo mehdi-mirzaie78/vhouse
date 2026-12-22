@@ -5,12 +5,12 @@ services:
       context: .
       dockerfile: Dockerfile.dev
     working_dir: /app
-    command: ["npm", "run", "dev", "-w", "@vhouse/web", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+    command: ["npm", "run", "dev", "-w", "@vhouse/web", "--", "--webpack", "--hostname", "0.0.0.0", "--port", "3000"]
     environment:
       NODE_ENV: development
       API_ORIGIN: http://vhouse-api:4000
       NEXT_TELEMETRY_DISABLED: "1"
-      WATCHPACK_POLLING: ${WATCHPACK_POLLING:-false}
+      WATCHPACK_POLLING: "true"
     ports:
       - "127.0.0.1:${WEB_PORT:-3100}:3000"
     volumes:
@@ -27,7 +27,7 @@ services:
     stop_grace_period: 30s
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/pwa/icon-any-192.png').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
       start_period: 90s
       interval: 15s
       timeout: 10s
@@ -57,7 +57,7 @@ services:
     environment:
       NODE_ENV: development
       DATABASE_URL: postgresql://vhouse:vhouse_local_only@postgres:5432/vhouse_dev
-      APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3100}}
+      APP_ORIGIN: http://localhost:${WEB_PORT:-3100}
       ADMIN_ORIGIN: http://localhost:${ADMIN_PORT:-3102}
       COOKIE_SECURE: "false"
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -74,7 +74,6 @@ services:
       DEPLOY_CLOUDFLARE_CLIENT_SECRET: ${DEPLOY_CLOUDFLARE_CLIENT_SECRET:-}
       DEPLOY_CLOUDFLARE_SCOPES: ${DEPLOY_CLOUDFLARE_SCOPES:-}
       DEPLOYMENT_WORKER_ENABLED: ${DEPLOYMENT_WORKER_ENABLED:-true}
-      DEPLOY_HTTPS_PROXY: ${DEPLOY_HTTPS_PROXY:-}
       TELEGRAM_HTTPS_PROXY: ${TELEGRAM_HTTPS_PROXY:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

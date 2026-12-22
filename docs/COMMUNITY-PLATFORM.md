@@ -1,6 +1,6 @@
 # Community platform: local operation
 
-The new community surfaces use the existing NestJS API, session cookies and Prisma database. The bundled API and standalone `vhouse-backend` must stay aligned. No browser-only mock database is used.
+The new community surfaces use the existing NestJS API, session cookies and Prisma database. The API implementation lives in `apps/api`. No browser-only mock database is used.
 
 ## Local walkthrough
 

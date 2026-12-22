@@ -5,9 +5,12 @@ vhouse exercises the local SQLite setup and the PostgreSQL deployment separately
 | Check | Coverage |
 | --- | --- |
 | `npm ci` and `npm audit` | Reproducible dependency install and registry advisory scan |
-| `npm test` | Tehran launch weeks, authentication and sessions, ownership, votes, posts and replies, and browser-day analytics |
+| `npm test` | Run the API and web unit suites in sequence |
+| `npm run test:api` | Generate the SQLite Prisma client and run `apps/api/test/*.test.ts` |
+| `npm run test:web` | Run `tests/*.test.ts` and `tests/*.test.tsx` |
 | `npm run build` | Production NestJS and Next.js builds, TypeScript and route generation |
 | `npm run test:e2e` | 11 Chromium tests covering LTR navigation and Persian content, keyboard and command search, reduced motion, failed-request recovery, launch and gallery filters, screenshot cards, vote rankings and tiers, registration, publishing and editing, analytics, profile editing, help requests, feedback, and build logs |
+| `npm run test:review` | Chromium checks for blog writing, admin review, MCP approval, publication, access revocation and pausing submissions |
 
 The Chromium suite starts its own services on ports 4300 and 4400 and uses a temporary SQLite database. The mobile checks include keyboard navigation and long project text at 320px. On Ubuntu 26.04, install Chromium using the Ubuntu 24.04 Playwright build if the native platform is unrecognized.
 
@@ -33,7 +36,7 @@ The ten seeded projects include seven original mock screenshot previews across w
 
 ## Starter collaboration checks
 
-`apps/api/test/starter.test.ts` exercises authenticated profile edits, safe public contact URLs, invalid collaboration statuses and oversized skills, public profile readback and contact removal, idea/building projects without links, and link requirements for later stages. API test fixtures create their empty SQLite file before `prisma db push` to support the installed Prisma engine. The standalone backend has the equivalent test.
+`apps/api/test/starter.test.ts` exercises authenticated profile edits, safe public contact URLs, invalid collaboration statuses and oversized skills, public profile readback and contact removal, idea/building projects without links, and link requirements for later stages. API test fixtures create their empty SQLite file before `prisma db push` to support the installed Prisma engine.
 
 ## Select and UI regression checks
 
@@ -51,26 +54,19 @@ Theme browser checks cover system preference changes, manual override persistenc
 
 Light card regression checks also retain the active vote border and tinted background. The light palette uses darker hot indicators and a pale gold monthly-winner badge to keep status text readable.
 
-## Member deployments
+## Blog review across clients
 
-The deployment revision passed 28 bundled API tests, including OAuth state/session binding, all three connection code exchanges, ownership, encrypted token/config serialization, competing queue workers, both hosting adapters, refresh-token rotation, monitoring backoff and uncertain submissions. The standalone backend passed its build and 11 deployment checks. Provider HTTP responses were mocked; no real user hosting resources were created.
+Install the root and admin dependencies and run `npx playwright install chromium firefox`. Run one browser per invocation so each suite has fresh test accounts and write limits.
 
-Two Chromium deployment tests passed for Railway/Cloudflare setup, source and destination selection, deployment status, Persian guest state and English/Persian layout at 320px. Desktop and mobile screenshots were inspected. The additive PostgreSQL migration applied successfully to the existing local development database. OAuth credentials are not configured in the local environment, so live provider acceptance still requires operator-created OAuth applications as described in [Member deployments](MEMBER-DEPLOYMENTS.md).
+- `npm run test:review` runs Chromium with temporary SQLite. CI runs this command.
+- `npm run test:e2e -- --config playwright.review.config.ts --project=firefox` runs the same checks in Firefox.
 
-The 11 deployment checks also passed against a disposable PostgreSQL database using the production `SKIP LOCKED` claim path; the temporary database was removed afterwards. The API, Next.js web app and admin production builds passed.
+The review suite starts the web app on port 4300, the API on 4400 and an isolated admin panel on 4500. It also starts a second API on a free loopback port to verify that existing reviews and public reads work with submissions disabled. It uses fictional accounts and makes real writes.
 
-## Local navigation performance — 2026-12-20
+To verify PostgreSQL, set `VHOUSE_REVIEW_POSTGRES` to the connection URL of a new, empty, disposable database on `127.0.0.1` named `vhouse_review_<suffix>`. The suite applies migrations, generates the PostgreSQL client and seeds this database. Discard the database after the run. Run `npm run test:api` from the repository root to regenerate the SQLite client before local SQLite work.
 
-The existing Webpack dev server was compiling routes during navigation: `/mcp` took 33.4s in a sampled log, with 30.6s attributed to compilation. Other first navigation requests took 19–33s. The web container used approximately 7.0GiB RAM. Forced file polling was also enabled.
+## Member deployment flow
 
-Added a local production-preview mode with an isolated `.next-preview` volume and build-failure fallback to development. The active local frontend now serves the optimized build on port 3100. Development defaults to Turbopack without forced polling. Package import optimization covers the Phosphor and Radix barrels. The web health check now requests a static icon instead of repeatedly rendering the homepage.
+`npm run test:api` includes the deployment-request tests for exact prompt preservation, MCP authorization, ownership, encrypted request data, agent leases, saved answers, project publication and atomic deployment queueing. `npx playwright test tests/browser/deployments.spec.ts` checks the copied request, localized controls and existing provider setup using mocked hosting responses.
 
-The complete Next.js production build and TypeScript validation passed. Immediately after startup, a complete unauthenticated HTML response for `/mcp` took 588ms; repeated responses took 37, 43 and 30ms. `/deployments`, `/projects`, `/community` and `/tools` took 60, 71, 52 and 39ms respectively, all HTTP 200. These are local HTTP response timings, not browser paint metrics. The web container used 116MiB after those requests. Actual browser navigation from MCP to the projects list and back rendered the expected content without route compilation. OAuth/private API responses were not cached to obtain these gains.
-
-## Compact navigation — 2026-12-20
-
-Deployment is a direct desktop and mobile primary destination. Desktop secondary routes and mobile overflow share a searchable native-dialog directory, with localized groups and keyboard focus restoration. Mobile uses five slots and includes More on detail back bars. Added browser regression cases for 320, 390, 900 and 1440px, and updated the previous Profile/Explore dock assumptions to use More.
-
-The optimized web build and TypeScript validation passed. After browser access was restored, real Chrome checks covered Persian mobile layouts at 320 and 390 CSS pixels, desktop navigation at 900 and 1440 CSS pixels, direct deployment navigation, searchable Persian/English section labels, empty results, current-page markers, Escape dismissal and focus restoration, and the More control on the mobile draft-list back bar. At narrow widths the directory uses one column. Escape closes the directory even when the native search input has text. Missing Persian Ideas/Dashboard labels were filled in.
-
-An authenticated English MCP check also exposed the optional admin-permissions notice expanding the automatic first grid column and squeezing the two other permissions. The admin notice now spans the entire permissions grid. After rebuilding, the 1440px authenticated page had equal document client/scroll widths of 1426px and balanced permissions columns (approximately 124/566/566px); Escape with a populated empty-results query closed the dialog and restored focus. The source Playwright regression files were not run as a suite in this pass; the checks above used the connected Chrome browser.
+Run `npm run test:deployment:local` with the local web preview on port 3100 for the fresh-workspace acceptance scenario. It creates a temporary SQLite database, local bare Git remote, TLS certificate and isolated app runtime. It follows the real MCP copy flow, initializes Git, publishes a project, runs app tests, checks the public HTTPS response and verifies a backend action. It makes no external hosting calls. The result is saved to `/tmp/vhouse-deployment-local-acceptance.json` by default. This is local orchestration coverage and does not prove real Cloudflare or Railway OAuth, billing, provider builds or general-agent behavior.

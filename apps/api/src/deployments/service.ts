@@ -233,8 +233,6 @@ export class DeploymentsService implements OnModuleInit, OnModuleDestroy {
         const result = row.status === "queued" ? await adapter.submit(c) : await adapter.status(c, run.externalId!);
         if (result.status !== "building") await this.finish(row.id, owner, result.status, { externalId: result.externalId, url: result.url, errorCode: result.status === "failed" ? "build_failed" : undefined });
         else if (Date.now() - run.createdAt.getTime() > 24 * 3600_000) await this.finish(row.id, owner, "needs_attention", { errorCode: "monitoring_timeout" });
-        // Check a freshly submitted build after one worker interval so small apps
-        // can return their link quickly. Ongoing builds retain 15-second polling.
         else await this.db.deploymentRun.updateMany({ where: { id: row.id, leaseOwner: owner }, data: {
           status: "building", externalId: result.externalId, url: result.url, errorCode: null, pollFailures: 0, nextPollAt: new Date(Date.now() + (row.status === "queued" ? 5_000 : 15_000)), leaseOwner: null, leaseUntil: null,
         } });

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import type { Request } from "express";
 import { z } from "zod";
@@ -16,7 +16,7 @@ export function hostingSettings(provider: ConnectionProvider) {
   return {
     clientId: process.env[`${prefix}_CLIENT_ID`]?.trim() ?? "",
     clientSecret: process.env[`${prefix}_CLIENT_SECRET`]?.trim() ?? "",
-    scopes: provider === "github" ? "" : provider === "railway" ? "openid email profile offline_access workspace:member project:member"
+    scopes: provider === "github" ? "" : provider === "railway" ? "openid profile offline_access workspace:member project:member"
       : process.env.DEPLOY_CLOUDFLARE_SCOPES?.trim() ?? "",
     authorize: provider === "railway" ? "https://backboard.railway.com/oauth/auth" : provider === "cloudflare" ? "https://dash.cloudflare.com/oauth2/auth" : "https://github.com/login/oauth/authorize",
     token: provider === "railway" ? "https://backboard.railway.com/oauth/token" : provider === "cloudflare" ? "https://dash.cloudflare.com/oauth2/token" : "https://github.com/login/oauth/access_token",
@@ -79,12 +79,6 @@ export class DeploymentConnections {
 
   async complete(provider: ConnectionProvider, request: Request) {
     const user = await this.auth.require(request);
-    // GitHub's installation return is separate from the state-bound OAuth grant.
-    // Never exchange its code or trust installation_id; list authorized installs using
-    // the existing user token when the signed-in member returns to the form.
-    if (provider === "github" && !request.query.state && request.query.setup_action === "install") {
-      return new URL("/deployments", origin()).href;
-    }
     const state = typeof request.query.state === "string" && request.query.state.length <= 200 ? request.query.state : "";
     const record = await this.db.deploymentOAuthState.findUnique({ where: { stateHash: tokenHash(state) } });
     if (!record || record.provider !== provider || record.userId !== user.id || record.sessionHash !== session(request) || record.expiresAt < new Date()) {
@@ -93,19 +87,10 @@ export class DeploymentConnections {
     const consumed = await this.db.deploymentOAuthState.deleteMany({ where: { stateHash: record.stateHash, sessionHash: record.sessionHash } });
     if (consumed.count !== 1) throw new ConflictException("This connection link has already been used.");
     const destination = new URL(record.returnPath, origin());
-    if (request.query.error) {
-      const code = request.query.error === "access_denied" ? "cancelled"
-        : request.query.error === "invalid_scope" ? "oauth_invalid_scope"
-        : request.query.error === "invalid_request" ? "oauth_invalid_request" : "oauth_provider_rejected";
-      new Logger("DeploymentOAuth").warn({ provider, stage: "authorization", code });
-      destination.searchParams.set("connection", code);
-      return destination.href;
-    }
-    let stage = "token_exchange";
+    if (request.query.error) { destination.searchParams.set("connection", "cancelled"); return destination.href; }
     try {
       const code = z.string().min(1).max(2048).parse(request.query.code);
       const tokens = await this.exchange(provider, new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: callback(provider), code_verifier: decryptSecret(record.encryptedVerifier) }));
-      stage = "identity";
       let externalId: string, label: string;
       if (provider === "github") {
         const account = await this.http.github<{ id: number; login: string }>(tokens.access_token, "/user");
@@ -116,7 +101,6 @@ export class DeploymentConnections {
         externalId = account.sub; label = account.name || account.email || `${provider} account`;
       }
       if (!externalId || !label) throw new HostingError("provider_invalid_response");
-      stage = "save_connection";
       const existing = await this.db.deploymentConnection.findUnique({ where: { userId_provider: { userId: user.id, provider } } });
       if (existing && existing.externalId !== externalId) throw new HostingError("different_account_connected");
       // Reconnecting must not race an in-flight token rotation or deployment submission.
@@ -126,7 +110,6 @@ export class DeploymentConnections {
       await this.db.deploymentConnection.upsert({ where: { userId_provider: { userId: user.id, provider } }, create: { userId: user.id, provider, ...data }, update: { ...data, revision: { increment: 1 } } });
       destination.searchParams.set("connection", "connected");
     } catch (error) {
-      new Logger("DeploymentOAuth").warn({ provider, stage, code: error instanceof HostingError ? error.code : "connection_failed" });
       destination.searchParams.set("connection", error instanceof HostingError ? error.code : "connection_failed");
     }
     return destination.href;

@@ -91,6 +91,7 @@ async function main() {
     });
   }
   let child: ChildProcess | undefined, projectName = '', serviceName = '', submitted = 0;
+  let lastHostingOperation = '';
   const buildLogs: string[] = [];
   const repository = { id: 1, full_name: 'fixture/deployment-smoke', name: 'deployment-smoke', owner: { id: 1, login: 'fixture' }, default_branch: 'main', private: true };
   function git(args: string[], cwd = source) { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); }
@@ -112,11 +113,15 @@ async function main() {
     }
     if (url === 'https://backboard.railway.com/graphql/v2') {
       const body = JSON.parse(String(init.body)), query: string = body.query;
+      lastHostingOperation = `${query} ${JSON.stringify(body.variables || {})}`;
       let data: unknown;
       if (query.startsWith('query { me { workspaces')) data = { me: { workspaces: [{ id: 'local-workspace', projects: { edges: projectName ? [{ node: project() }] : [] } }] }, externalWorkspaces: [] };
+      else if (query.startsWith('query { projects {')) data = { projects: { edges: projectName ? [{ node: project() }] : [] } };
+      else if (query.includes('project(id:')) data = { project: project() };
       else if (query.includes('projectCreate(')) { projectName = body.variables.input.name; data = { projectCreate: { id: 'local-project' } }; }
-      else if (query.includes('serviceCreate(')) { serviceName = body.variables.input.name; assert.equal(body.variables.input.source.repo, repository.full_name); data = { serviceCreate: { id: 'local-service' } }; }
-      else if (query.includes('serviceInstanceUpdate(')) { assert.equal(body.variables.input.startCommand, 'npm run start'); assert.equal(body.variables.input.healthcheckPath, '/api/health'); data = { serviceInstanceUpdate: true }; }
+      else if (query.includes('serviceCreate(')) { serviceName = body.variables.input.name; data = { serviceCreate: { id: 'local-service' } }; }
+      else if (query.includes('serviceInstanceUpdate(')) { assert.ok(['npm start', 'npm run start'].includes(body.variables.input.startCommand)); assert.equal(body.variables.input.healthcheckPath, '/api/health'); data = { serviceInstanceUpdate: true }; }
+      else if (query.includes('serviceConnect(')) { assert.equal(body.variables.input.repo, repository.full_name); data = { serviceConnect: { id: 'local-service' } }; }
       else if (query.includes('domains(')) data = { domains: { serviceDomains: [{ domain: new URL(deployedUrl).host }] } };
       else if (query.includes('serviceInstanceDeployV2(')) {
         submitted++;
@@ -163,7 +168,10 @@ async function main() {
     await client.connect(new StreamableHTTPClientTransport(new URL(`${origin}/api/mcp`), { requestInit: { headers: { Authorization: `Bearer ${apiKey.token}` } } }));
     async function invoke(name: string, args: Record<string, unknown> = {}) {
       const result = await client.callTool({ name, arguments: args });
-      const data = JSON.parse((result.content as Array<{ text: string }>)[0].text);
+      const firstText = (result.content as Array<{ text?: string }>)[0]?.text;
+      let data: unknown;
+      try { data = JSON.parse(firstText || ''); }
+      catch { throw new Error(`${name} returned a non-JSON MCP result: ${JSON.stringify(result)}`); }
       assert.ok(!result.isError, `${name}: ${JSON.stringify(data)}`);
       return data;
     }
@@ -198,7 +206,7 @@ async function main() {
       overview = await invoke('read_deployment_status');
       const run = overview.targets[0].runs[0];
       if (run.status === 'succeeded') break;
-      if (['failed', 'needs_attention'].includes(run.status)) throw new Error(`Local deployment failed: ${run.errorCode}`);
+      if (['failed', 'needs_attention'].includes(run.status)) throw new Error(`Local deployment failed: ${run.errorCode}; last provider operation: ${lastHostingOperation}`);
       await new Promise(resolve => setTimeout(resolve, 500));
     }
     assert.equal(overview.targets[0].runs[0].status, 'succeeded');

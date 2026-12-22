@@ -20,12 +20,13 @@
     "db:production-copy": "scripts/dev-db-from-production.sh",
     "dev:production-copy": "scripts/dev-production-copy.sh",
     "seed": "npm run seed -w @vhouse/api",
-    "test": "npm run test -w @vhouse/api && tsx --test tests/launch-week.test.ts tests/article-markdown.test.tsx",
+    "test": "npm run test:api && npm run test:web",
+    "test:api": "npm test -w @vhouse/api",
+    "test:web": "tsx --test tests/*.test.ts tests/*.test.tsx",
     "test:admin": "npm --prefix apps/admin test",
     "test:e2e": "playwright test",
-    "preview:local": "bash scripts/local-web-mode.sh preview",
-    "dev:web:local": "bash scripts/local-web-mode.sh dev",
-    "test:deployment:local": "tsx --tsconfig apps/api/tsconfig.json scripts/deployment-local-acceptance.ts"
+  "test:review": "playwright test --config playwright.review.config.ts --project=chromium",
+  "test:deployment:local": "tsx --tsconfig apps/api/tsconfig.json scripts/deployment-local-acceptance.ts"
   },
   "overrides": {
     "effect": "3.22.5"

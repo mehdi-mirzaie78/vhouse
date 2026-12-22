@@ -224,7 +224,7 @@ export class AgentOAuth {
     const requested = new Set(String(details.params.scope ?? '').split(' '));
     const permissions = [
       ['vhouse:manage', t('Read and prepare changes only for your own projects and profile. Changes require your review on vhouse.', 'خواندن و آماده‌سازی تغییرات فقط برای پروژه‌ها و پروفایل خودتان. تغییرات در وی‌هاوس به تأیید شما نیاز دارند.')],
-      ['vhouse:deploy', t('Read your deployment status, inspect authorized repositories and configure hosting services. Starting builds requires your confirmation in V-House and may consume hosting credits.', 'خواندن وضعیت دیپلوی، بررسی مخزن‌های مجاز و تنظیم سرویس‌های میزبانی خودتان. شروع ساخت به تأیید شما در وی‌هاوس نیاز دارد و ممکن است اعتبار میزبانی مصرف کند.')],
+      ['vhouse:deploy', t('Read deployment status, inspect your authorized repositories and configure hosting. You can explicitly authorize a deployment request in your agent, including adding a project and deploying with your own hosting account. Routine steps then need no separate review. Account authorization, secrets and paid plan changes still need your input. Hosting can consume credits.', 'خواندن وضعیت دیپلوی، بررسی مخزن‌های مجاز و تنظیم میزبانی. می‌توانید در ایجنت یک درخواست دیپلوی را صریحاً تأیید کنید تا پروژه اضافه و با حساب میزبانی خودتان دیپلوی شود؛ کارهای معمول به تأیید جداگانه نیاز ندارند. اتصال حساب، اطلاعات محرمانه و تغییر طرح پولی همچنان به ورودی شما نیاز دارد. ممکن است میزبانی اعتبار مصرف کند.')],
       ['offline_access', t('Keep the connection through a refresh token until you revoke it.', 'حفظ اتصال با توکن تمدید تا زمانی که دسترسی را لغو کنید.')],
     ].filter(([scope]) => requested.has(scope));
     const adminScopeBanner = access?.canUseAdminMcp

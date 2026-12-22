@@ -7,7 +7,6 @@ import { connectionProvider, hostProvider, repositoryName, branchName } from "./
 import { DeploymentConnections } from "./connections";
 import { HostingError } from "./http";
 import { DeploymentsService } from "./service";
-
 import { DeploymentRequests } from "./requests";
 import { inspectRepository } from "./inspect";
 

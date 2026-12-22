@@ -68,4 +68,3 @@ export function decryptSecret(value: string) {
     throw new ServiceUnavailableException("کلید رمزنگاری اتصال‌ها در دسترس نیست یا با کلید زمان ذخیره یکسان نیست.");
   }
 }
-

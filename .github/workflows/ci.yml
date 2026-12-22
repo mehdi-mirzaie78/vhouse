@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -31,15 +31,18 @@ jobs:
       - run: cd apps/web && bun run build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
-      - name: Test API
-        run: npm run test -w @vhouse/api
-      - name: Build API for PostgreSQL
+      - name: Build API
         run: npm run build -w @vhouse/api
-        env:
-          DATABASE_URL: postgresql://localhost:5432/vhouse
-      - run: bun x tsx --test tests/launch-week.test.ts tests/article-markdown.test.tsx
+      - name: Run API tests
+        run: npm run test:api
+      - name: Run web unit tests
+        run: npm run test:web
       - run: npm --prefix apps/admin ci
       - run: npm --prefix apps/admin test
       - run: npm --prefix apps/admin run build
         env:
           VITE_BASE_PATH: /admin/
+      - name: Verify member, panel and MCP blog review
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:review

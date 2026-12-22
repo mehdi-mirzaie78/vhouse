@@ -14,7 +14,8 @@ The T3 Code project is **vhouse**. The GitHub repository is [vhouse-community/vh
 ## Where to work
 
 - `apps/web` contains the Next.js App Router frontend. Follow [its agent instructions](apps/web/AGENTS.md) and consult the bundled Next.js documentation before changing framework code.
-- `apps/api` contains the NestJS API, Prisma schemas and migrations, seed data, and API tests. Local development uses SQLite. Production uses PostgreSQL and versioned migrations.
+- `apps/admin` contains the Vite admin panel and its own npm lockfile.
+- `apps/api` is the only backend source and contains the NestJS API, Prisma schemas and migrations, seed data, and API tests. Local development uses SQLite. Production uses PostgreSQL and versioned migrations.
 - `tests` contains launch-week tests and Playwright browser coverage. Use the [verification guide](docs/VERIFICATION.md) to choose checks for the behavior you changed.
 
 ## Product behavior to preserve

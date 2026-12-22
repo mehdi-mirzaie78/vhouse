@@ -25,9 +25,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       web_sha: ${{ steps.revisions.outputs.web_sha }}
-      api_sha: ${{ steps.revisions.outputs.api_sha }}
     steps:
-      - name: Pin the main revision and check CI
+      - name: Pin monorepo main revision and check CI
         id: revisions
         env:
           WEB_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
@@ -37,7 +36,7 @@ jobs:
 
           web_main=$(gh api repos/vhouse-community/vhouse/git/ref/heads/main --jq .object.sha)
           if [[ "$WEB_SHA" != "$web_main" ]]; then
-            echo "::error::Main advanced. Use the latest deployment run."
+            echo "::error::Monorepo main advanced. Use the latest deployment run."
             exit 1
           fi
           [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -45,14 +44,13 @@ jobs:
           runs="actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1"
           gh api "repos/vhouse-community/vhouse/$runs&head_sha=$WEB_SHA" |
             jq -e --arg sha "$WEB_SHA" 'any(.workflow_runs[]; .head_sha == $sha)' >/dev/null ||
-            { echo "::error::Main revision needs successful CI."; exit 1; }
+            { echo "::error::Monorepo main revision needs successful CI."; exit 1; }
           printf 'web_sha=%s\n' "$WEB_SHA" >> "$GITHUB_OUTPUT"
-          printf 'api_sha=%s\n' "$WEB_SHA" >> "$GITHUB_OUTPUT"
-          printf '### Revision awaiting production approval\n\n- V-House: `%s`\n' \
+          printf '### Revision awaiting production approval\n\n- Backend, frontend and admin: `%s`\n' \
             "$WEB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    name: Deploy approved revision
+    name: Deploy approved revisions
     needs: prepare
     environment: production
     concurrency:
@@ -76,23 +74,20 @@ jobs:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
           WEB_SHA: ${{ needs.prepare.outputs.web_sha }}
-          API_SHA: ${{ needs.prepare.outputs.api_sha }}
         run: |
           set -euo pipefail
           : "${DEPLOY_HOST:?Set production DEPLOY_HOST}"
           : "${DEPLOY_USER:?Set production DEPLOY_USER}"
           : "${SSH_KEY:?Set production DEPLOY_SSH_KEY}"
           : "${SSH_KNOWN_HOSTS:?Set production DEPLOY_SSH_KNOWN_HOSTS}"
-          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ && "$API_SHA" == "$WEB_SHA" ]]
+          [[ "$WEB_SHA" =~ ^[0-9a-f]{40}$ ]]
 
           umask 077
           ssh_dir=$(mktemp -d)
           trap 'rm -rf -- "$ssh_dir"' EXIT
           printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-          # Keep the existing installed release gateway compatible while
-          # treating the monorepo revision as the source for every service.
-          printf '%s %s\n' "$WEB_SHA" "$API_SHA" |
+          printf '%s\n' "$WEB_SHA" |
             ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 \
               -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
               -i "$ssh_dir/key" -l "$DEPLOY_USER" -- "$DEPLOY_HOST"

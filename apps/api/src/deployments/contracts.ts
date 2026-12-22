@@ -13,7 +13,7 @@ export const targetConfig = z.object({
   rootDirectory: z.string().max(200).default("/").refine(v => /^\/?[A-Za-z0-9_./-]*$/.test(v) && !v.split("/").includes("..")),
   buildCommand: command.default(""),
   startCommand: command.default(""),
-  healthcheckPath: z.string().max(200).regex(/^\/[A-Za-z0-9_./-]*$/).optional(),
+  healthcheckPath: z.string().max(500).default("").refine(v => !v || (v.startsWith("/") && !/[\x00-\x1f\x7f]/.test(v))),
   variables: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(5000)).default({}).refine(v => Object.keys(v).length <= 50),
   railwayProjectId: identifier.optional(),
   railwayEnvironmentId: identifier.optional(),
