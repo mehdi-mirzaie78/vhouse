@@ -182,6 +182,13 @@ export function LaunchFeed() {
 
           <Rail id="hot" Icon={FireIcon} accent="orange" title={showingLastWeek ? t("Hot last week") : t("Hot this week")} minimum={1}
             total={visible.filter(({ slug }) => weekSlugs.has(slug)).length} projects={hot} render={(project) => card(project, true)} />
+          {!filtering && launched.some(p => p.feedback) && <section className={styles.feedback}>
+            <h3>{t("Builders want feedback")}</h3>
+            {launched.filter(p => p.feedback).slice(0, 3).map(p => <div key={p.slug}>
+              <Link href={`/projects/${p.slug}`}><bdi>{p.name}</bdi></Link>
+              <Link href={`/community/posts/${p.feedback!.id}`}><bdi>{p.feedback!.title}</bdi> <ArrowUpRight size={16} aria-hidden /></Link>
+            </div>)}
+          </section>}
           <Rail id="new" Icon={RocketLaunchIcon} accent="lime" title={t("Just launched")}
             href="/projects?sort=recent" projects={newest} render={(project) => card(project, true)} />
           <Rail id="month" Icon={TrophyIcon} accent="gold" title={t("Top this month")}

@@ -1,5 +1,7 @@
 "use client";
 
+import { track } from "../../lib/product-events";
+
 import { useEffect, useState, type FormEvent } from "react";
 import { PlugsConnectedIcon } from "@phosphor-icons/react";
 import { ArrowLeft, Eye, EyeOff, LogIn, Mail, MailCheck, UserRoundPlus } from "lucide-react";
@@ -86,6 +88,7 @@ export function AuthForm({ next, oauthError }: { next: string; oauthError?: stri
   }
 
   function finishSignIn(method: AuthMethod) {
+    track(stage.step === "verify" ? "sign_up" : "login", { method });
     rememberAuthMethod(method);
     window.dispatchEvent(new CustomEvent("vhouse:session"));
     const destination = safeDestination(next);

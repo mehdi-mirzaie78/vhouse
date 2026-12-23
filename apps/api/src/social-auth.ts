@@ -204,8 +204,12 @@ export class SocialAuthController {
       const identity = provider === "google"
         ? await this.googleIdentity(code, state)
         : await this.githubIdentity(code, state);
-      const userId = await this.resolveUser(provider, identity.subject, identity.email, identity.name, identity.handleHint);
+      const { userId, created } = await this.resolveUser(provider, identity.subject, identity.email, identity.name, identity.handleHint);
       await this.auth.signIn(userId, request, response);
+      // One short-lived, non-identifying success marker for the redirected page.
+      response.cookie("vh_auth_event", (created ? "sign_up" : "login") + "." + provider, {
+        path: "/", sameSite: "lax", maxAge: 60_000, secure: publicOrigin().startsWith("https:"),
+      });
       clearState();
       return response.redirect(302, new URL(next, publicOrigin()).toString());
     } catch (error) {
@@ -299,7 +303,7 @@ export class SocialAuthController {
       where: { provider_providerUserId: { provider, providerUserId } },
       select: { userId: true },
     });
-    if (linked) return linked.userId;
+    if (linked) return { userId: linked.userId, created: false };
 
     const existing = await this.database.user.findUnique({
       where: { email },
@@ -309,14 +313,14 @@ export class SocialAuthController {
       if (!existing.emailVerifiedAt) throw new ConflictException("Sign in to your existing account before connecting this provider.");
       try {
         await this.database.authIdentity.create({ data: { provider, providerUserId, userId: existing.id } });
-        return existing.id;
+        return { userId: existing.id, created: false };
       } catch (error) {
         if (!isConflict(error)) throw error;
         const raced = await this.database.authIdentity.findUnique({
           where: { provider_providerUserId: { provider, providerUserId } },
           select: { userId: true },
         });
-        if (raced) return raced.userId;
+        if (raced) return { userId: raced.userId, created: false };
         throw error;
       }
     }
@@ -333,19 +337,19 @@ export class SocialAuthController {
           },
           select: { id: true },
         });
-        return user.id;
+        return { userId: user.id, created: true };
       } catch (error) {
         if (!isConflict(error)) throw error;
         const racedIdentity = await this.database.authIdentity.findUnique({
           where: { provider_providerUserId: { provider, providerUserId } },
           select: { userId: true },
         });
-        if (racedIdentity) return racedIdentity.userId;
+        if (racedIdentity) return { userId: racedIdentity.userId, created: false };
         const racedUser = await this.database.user.findUnique({ where: { email }, select: { id: true, emailVerifiedAt: true } });
         if (racedUser) {
           if (!racedUser.emailVerifiedAt) throw new ConflictException("Sign in to your existing account before connecting this provider.");
           await this.database.authIdentity.create({ data: { provider, providerUserId, userId: racedUser.id } });
-          return racedUser.id;
+          return { userId: racedUser.id, created: false };
         }
       }
     }

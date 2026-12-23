@@ -77,6 +77,9 @@ export interface ProjectEstimate {
 }
 
 export interface Project {
+  viewCount?: number;
+  commentCount?: number;
+  feedback?: { id: string; title: string };
   preview?: { url: string; expiresAt: string } | null;
   businessModel?: string;
   monthlyRevenue?: number | null;

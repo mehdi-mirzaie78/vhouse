@@ -1,3 +1,4 @@
+import { entries, paths } from "../lib/collections";
 import type { MetadataRoute } from "next";
 import { setupExamples } from "../lib/setup-examples";
 import { articlePath, publicContent, siteUrl, staticRoutes } from "../lib/site";
@@ -9,7 +10,10 @@ const date = (value?: string) => (value && !Number.isNaN(Date.parse(value)) ? ne
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [projects, makers, posts, articles, setups, tools] = await publicContent();
   const now = new Date();
+  const existing = new Set([...projects.map(p => "/projects/" + p.slug), ...makers.map(m => "/builders/" + m.handle), ...tools.map(t => "/tools/" + t.slug)]);
   return [
+    ...paths.filter(path => !existing.has(path) && entries(path, projects, tools, makers).length)
+      .map(path => ({ url: siteUrl(path), changeFrequency: "daily" as const, priority: 0.75 })),
     ...staticRoutes.map(({ path, priority, changeFrequency }) => ({ url: siteUrl(path), lastModified: now, changeFrequency, priority })),
     ...projects.map((project) => ({
       url: siteUrl(`/projects/${encodeURIComponent(project.slug)}`),

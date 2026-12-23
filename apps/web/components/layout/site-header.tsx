@@ -13,6 +13,7 @@ import { ThemeSwitcher } from "./theme-switcher";
 import { LanguageSwitcher } from "./language-switcher";
 import { Brand } from "./brand";
 import { CommandSearch } from "./command-search";
+import { track } from "../../lib/product-events";
 import { MobileNavigation, tabRoutes } from "./mobile-navigation";
 import { NavigationMore } from "./navigation-more";
 import { AppBar } from "./app-bar";
@@ -49,6 +50,11 @@ export function SiteHeader() {
   ));
 
   useEffect(() => {
+    const authEvent = document.cookie.match(/(?:^|; )vh_auth_event=(sign_up|login)\.(google|github)(?:;|$)/);
+    if (authEvent) {
+      document.cookie = "vh_auth_event=; Path=/; Max-Age=0; SameSite=Lax";
+      track(authEvent[1] === "sign_up" ? "sign_up" : "login", { method: authEvent[2] });
+    }
     let request = 0;
     async function refresh() {
       const current = ++request;

@@ -1,5 +1,7 @@
 "use client";
 
+import { track } from "../../lib/product-events";
+
 import { useFormats, useTranslator } from "../ui/locale-provider";
 import Image from "next/image";
 import { usePathname } from "../../lib/locale-navigation";
@@ -14,6 +16,7 @@ import { demoAvatar } from "../../lib/demo-projects";
 import { api } from "../../lib/api";
 import { getProjectLevel } from "../../lib/project-ranking";
 import { categoryLabels, projectKindLabels, projectOwners, stageLabels, type Project } from "../../lib/types";
+import { ProjectActions } from "./project-actions";
 import { ProjectGallery } from "./project-gallery";
 import { ProjectIcon } from "./project-icon";
 import { TechIcon } from "./tech-icon";
@@ -208,10 +211,11 @@ export function ProjectKindLabel({ project: _project }: { project: Project }) {
   return null;
 }
 
-export function Vote({ project, className, variant, onVote }: {
+export function Vote({ project, className, variant, onVote, surface }: {
   project: Project;
   className?: string;
   variant?: "compact" | "wide";
+  surface?: "explore" | "detail" | "card";
   onVote?: (result: { votes: number; voted: boolean }) => void;
 }) {
   const { formatNumber } = useFormats();
@@ -234,6 +238,7 @@ export function Vote({ project, className, variant, onVote }: {
         method: "POST",
         body: JSON.stringify({ voted: !result.voted }),
       });
+      if (updated.voted) track("project_vote", { project_id: project.slug, surface });
       setResult(updated);
       onVote?.(updated);
     } catch (error) {
@@ -322,10 +327,11 @@ export function ProjectCard({ project, rank, hot, weekly, monthlyWinner, heading
           <span className={styles.cardLevel}><CardRank votes={current.votes} rank={rank} hot={hot && !monthlyWinner} weekly={weekly} /></span>
         </div>
         {project.tags.length > 0 && <Tags tags={project.tags} projectHref={href} />}
+        <ProjectActions project={current} surface="card" />
         <div className={styles.cardFooter}>
           <ProjectOwners project={project} />
           <Link href={href} className={styles.cardDetails}>{t("View project")}</Link>
-          {project.website ? <a className={styles.cardAction} href={project.website} target="_blank" rel="noopener noreferrer"
+          {project.website ? <a className={styles.cardAction} href={project.website} onClick={() => track("project_website_click", { project_id: project.slug, surface: "card" })} target="_blank" rel="noopener noreferrer"
             aria-label={t("Visit {name} website", { name: project.name })} title={t("Visit website")}>
             <ArrowUpRightIcon size={18} weight="bold" aria-hidden />
           </a> : <Link className={styles.cardAction} href={`${href}#comments`} aria-label={t("Leave a comment")} title={t("Leave a comment")}>

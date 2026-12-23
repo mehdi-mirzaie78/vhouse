@@ -1,5 +1,7 @@
 "use client";
 
+import { track } from "../../lib/product-events";
+
 import { ArrowUpRight, MessageSquare, UserPlus } from "lucide-react";
 import { FaGithub, FaLinkedin, FaTelegram, FaXTwitter } from "react-icons/fa6";
 import Link from "../ui/locale-link";
@@ -48,6 +50,7 @@ export function ProfileSocial({ handle, viewer, contactUrl, socialLinks, ownActi
       const result = await api<{ followed: boolean }>(`${endpoint}/follow`, {
         method: "PUT", body: JSON.stringify({ active: !followed }),
       });
+      if (result.followed) track("builder_follow", { surface: "profile" });
       setUpdated(result.followed);
     } catch (error) {
       setFailure(isApiStatus(error, 401) ? t("Sign in to continue") : t("Could not update your follow status."));

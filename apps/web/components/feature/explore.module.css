@@ -375,3 +375,10 @@
   @container (height < 560px) { .description { display: none; } }
   @container (height < 500px) { .chips { display: none; } .tagline { -webkit-line-clamp: 2; } }
 }
+.remaining { margin-inline-end:auto; align-self:center; font-size:.76rem; background:#0b0d13cf; color:white; border-radius:18px; padding:7px 10px; white-space:nowrap; }
+.explore .request { color:var(--lime); display:block; min-height:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(max-width:410px) {
+  .header { gap:4px; padding-inline:6px; }
+  .remaining { padding-inline:5px; font-size:.68rem; }
+  .header [data-surface] button { gap:3px; padding-inline:2px; }
+}

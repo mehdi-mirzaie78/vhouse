@@ -89,10 +89,28 @@ export class ProjectsController {
   async list(@Req() request: Request) {
     const user = await this.auth.current(request);
     const projects = await this.database.project.findMany({
-      include: projectInclude(user?.id),
+      include: {
+        ...projectInclude(user?.id),
+        _count: { select: {
+          votes: true,
+          events: { where: { kind: "view" } },
+          posts: { where: { hidden: false, kind: "discussion", OR: [{ topic: null }, { topic: { not: "help" } }] } },
+        } },
+        posts: { where: { hidden: false, topic: "feedback" }, orderBy: { createdAt: "desc" },
+          select: { id: true, title: true, maker: { select: { handle: true } } } },
+      },
       orderBy: { createdAt: "desc" },
     });
-    return projects.map(formatProject);
+    return projects.map((project) => {
+      const owners = new Set([project.maker.handle, ...project.coOwners.map(owner => owner.handle)]);
+      const request = project.posts.find(post => owners.has(post.maker.handle));
+      return {
+        ...formatProject(project),
+        viewCount: project._count.events,
+        commentCount: project._count.posts,
+        feedback: request && { id: request.id, title: request.title },
+      };
+    });
   }
 
   @Get(":slug")

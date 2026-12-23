@@ -24,6 +24,7 @@ export async function SiteFooter() {
         <div><Brand /><p>{t("A community for makers.")}</p></div>
         <nav aria-label={t("Footer links")}>
           <Link href="/projects">{t("Products")}</Link>
+          <Link href="/launches/weekly">{t("This week in projects")}</Link>
           <Link href="/community">{t("Community")}</Link>
           <Link href="/community?tab=help">{t("Help requests")}</Link>
           <Link href="/blog">{t("Blog")}</Link>

@@ -1,12 +1,14 @@
 "use client";
 
+import { track } from "../../lib/product-events";
+
 import { useTranslator } from "../ui/locale-provider";
 import Link from "../ui/locale-link";
 import { useRouter } from "../../lib/locale-navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Code2, FileText, Lightbulb, Link2, Sparkles, UserRoundPlus, Wallet } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
-import { projectOwners, postTopicLabels, stageLabels, type ProjectAiTool, type Maker, type Post, type PostTopic, type Project } from "../../lib/types";
+import { categoryLabels, projectKindLabels, projectOwners, postTopicLabels, stageLabels, type ProjectAiTool, type Maker, type Post, type PostTopic, type Project } from "../../lib/types";
 import { Back, Page, Status, useResource } from "./shared";
 import { ProjectSetupEditor } from "./ai-stack";
 import { FilterSelect } from "../ui/select";
@@ -35,6 +37,10 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
+  const started = useRef(false);
+  const completed = useRef(false);
+  const [category, setCategory] = useState(project?.category ?? "other");
+  const [kind, setKind] = useState(project?.kind ?? "");
   const [businessModel, setBusinessModel] = useState(project?.businessModel ?? "free");
   const [currency, setCurrency] = useState(project?.revenueCurrency ?? "USD");
   const [estimates, setEstimates] = useState(() => estimateDrafts(project?.monthlyEstimates));
@@ -68,6 +74,14 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
       setFailure(t("Use each month once."));
       return;
     }
+    if (!project && !started.current) {
+      started.current = true;
+      track("project_submit_start");
+    }
+    if (!project && !completed.current) {
+      completed.current = true;
+      track("project_submit_complete");
+    }
     const coOwnerHandles = manageOwners ? coOwners.map(({ handle }) => handle) : undefined;
     setPending(true);
     setFailure("");
@@ -75,7 +89,7 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
       const saved = await api<Project>(project ? `/projects/${encodeURIComponent(project.slug)}` : "/projects", {
         method: project ? "PATCH" : "POST",
         body: JSON.stringify({
-          ...payload, stage: deploy ? "building" : stage, coOwnerHandles, category: project?.category ?? "other", kind: project?.kind ?? null,
+          ...payload, stage: deploy ? "building" : stage, coOwnerHandles, category, kind: kind || null,
           businessCategory: project?.businessCategory ?? "software", repositoryUrl: payload.repositoryUrl || null,
           monthlyRevenue: monthlyRevenue == null ? undefined : monthlyRevenue === "" ? null : Number(monthlyRevenue),
           monthlyEstimates: estimates.map(({ month, users, revenue, currency }) => ({
@@ -85,6 +99,7 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
           images: images.map((image) => "id" in image ? { id: image.id, kind: image.kind } : { data: image.data, kind: image.kind }),
         }),
       });
+      if (!project) track("project_publish", { project_id: saved.slug });
       router.push(deploy ? `/deployments?project=${encodeURIComponent(saved.slug)}` : `/projects/${encodeURIComponent(saved.slug)}`);
     } catch (error) {
       setFailure(errorMessage(error, t("Could not save the project. Check your details and try again.")));
@@ -94,12 +109,25 @@ function ProjectFields({ project, shared, currentHandle, manageOwners = true }: 
   }
 
   return (
-    <form method="post" onSubmit={submit} className={`${styles.form} ${styles.projectEditor}`}>
+    <form method="post" onSubmit={submit} onChangeCapture={() => {
+      if (!project && !started.current) {
+        started.current = true;
+        track("project_submit_start");
+      }
+    }} className={`${styles.form} ${styles.projectEditor}`}>
       <div className={styles.editorColumn}>
         <fieldset className={styles.editorSection}>
           <legend><span><FileText size={17} aria-hidden />{t("Product details")}</span></legend>
           <label>{t("Product name")}
             <input name="name" dir="auto" minLength={2} maxLength={80} defaultValue={project?.name ?? shared?.name} required />
+          </label>
+          <label>{t("Category")}
+            <FilterSelect variant="field" label={t("Category")} value={category} onChange={(v) => setCategory(v as Project["category"])}
+              options={Object.entries(categoryLabels).map(([key, text]) => [key, t(text)] as const)} />
+          </label>
+          <label>{t("Project type")}
+            <FilterSelect variant="field" label={t("Project type")} value={kind} onChange={setKind}
+              options={[["", t("Other")], ...Object.entries(projectKindLabels).map(([key, text]) => [key, t(text)] as const)]} />
           </label>
           <label>{t("Short description")}
             <input name="tagline" dir="auto" minLength={5} maxLength={160} defaultValue={project?.tagline ?? shared?.tagline} required />
@@ -198,10 +226,11 @@ const prompts = [
   { topic: "feedback", icon: Lightbulb, question: "What feedback would help your idea?", title: "I'd like feedback on my idea", body: "Who is this for, and what problem does it solve?\nWhat would I like feedback on?" },
 ] as const;
 
-export function PostEditor({ kind, projectSlug, fixedProject = false, showPrompts = false, onPublish }: {
+export function PostEditor({ kind, projectSlug, fixedProject = false, feedbackRequest = false, showPrompts = false, onPublish }: {
   kind: "discussion" | "help" | "update";
   projectSlug?: string;
   fixedProject?: boolean;
+  feedbackRequest?: boolean;
   showPrompts?: boolean;
   onPublish: (post: Post) => void;
 }) {
@@ -232,7 +261,7 @@ export function PostEditor({ kind, projectSlug, fixedProject = false, showPrompt
   const [selected, setSelected] = useState(projectSlug ?? "");
   const selectedProject = dashboard.data?.some((project) => project.slug === selected) ? selected : "";
   const projectComment = kind === "discussion" && fixedProject;
-  const heading = kind === "help" ? t("Post request") : kind === "update" ? t("Post update") :
+  const heading = feedbackRequest ? t("Request feedback") : kind === "help" ? t("Post request") : kind === "update" ? t("Post update") :
     projectComment ? t("Post comment") : projectSlug ? t("Post feedback") : t("Start a discussion");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -240,6 +269,7 @@ export function PostEditor({ kind, projectSlug, fixedProject = false, showPrompt
     const payload = Object.fromEntries(formValues(event));
     if (!payload.projectSlug) delete payload.projectSlug;
     if (!payload.topic) delete payload.topic;
+    if (feedbackRequest) payload.topic = "feedback";
     setPending(true);
     setFailure("");
     setNotice("");
@@ -248,6 +278,8 @@ export function PostEditor({ kind, projectSlug, fixedProject = false, showPrompt
         method: "POST",
         body: JSON.stringify({ kind, ...payload, ...(projectSlug && (fixedProject || kind === "discussion") ? { projectSlug } : {}) }),
       });
+      if (projectComment) track("comment_created", { project_id: projectSlug });
+      if (post.topic === "feedback") track("feedback_request", { project_id: post.projectSlug ?? undefined });
       form.reset();
       setSelected(projectSlug ?? "");
       setTopic("");

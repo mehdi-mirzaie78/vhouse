@@ -1,5 +1,8 @@
 "use client";
 
+import { track } from "../../lib/product-events";
+
+import { ProjectActions } from "./project-actions";
 import { ProjectLinkButton } from "./project-links";
 import { suggestDeployment } from "../../lib/deployment-suggestion";
 import { useFormats, useTranslator, useLocale } from "../ui/locale-provider";
@@ -7,7 +10,7 @@ import { LoadingIndicator } from "../ui/loading-indicator";
 import Link from "../ui/locale-link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Code2, Sparkles } from "lucide-react";
-import { ArrowFatUpIcon, ArrowUpRightIcon, CalendarDotsIcon, ChatsCircleIcon, ClockCounterClockwiseIcon, GithubLogoIcon, PencilSimpleIcon, PlusIcon, ShareNetworkIcon, SquaresFourIcon, TrophyIcon, UsersThreeIcon, WalletIcon } from "@phosphor-icons/react";
+import { ArrowFatUpIcon, ArrowUpRightIcon, CalendarDotsIcon, ChatsCircleIcon, ClockCounterClockwiseIcon, GithubLogoIcon, PencilSimpleIcon, PlusIcon, SquaresFourIcon, TrophyIcon, UsersThreeIcon, WalletIcon } from "@phosphor-icons/react";
 import { api } from "../../lib/api";
 import { compareProjectRank, getProjectLevel, hotProjects, monthlyLeader, rankProjects } from "../../lib/project-ranking";
 import { textDirection } from "../../lib/text-direction";
@@ -27,13 +30,14 @@ import { openLinkedPost, PostCard } from "./post-card";
 import { LoadError, Back, isApiStatus, MakerAvatar, normalizeSearch, OpenSourceBadge, Page, ProjectCard, StageChip, Status, Tags, useResource, Vote } from "./shared";
 import styles from "./feature.module.css";
 
-export function Projects({ initialQuery, initialStage, initialSort = "votes" }: { initialQuery: string; initialStage: string; initialSort?: string }) {
+export function Projects({ initialQuery, initialStage, initialCategory = "", initialSort = "votes" }: { initialQuery: string; initialStage: string; initialCategory?: string; initialSort?: string }) {
   const { formatNumber } = useFormats();
   const t = useTranslator();
   const [attempt, setAttempt] = useState(0);
   const projects = useResource<Project[]>("/projects", attempt);
   const [query, setQuery] = useState(initialQuery);
   const [stage, setStage] = useState(initialStage);
+  const [category, setCategory] = useState(initialCategory);
   const [sort, setSort] = useState(initialSort);
   const [votes, setVotes] = useState<Record<string, { votes: number; voted: boolean }>>({});
 
@@ -48,21 +52,21 @@ export function Projects({ initialQuery, initialStage, initialSort = "votes" }: 
     return rankedProjects.filter((project) => {
       const ownerNames = projectOwners(project).flatMap(({ name, handle }) => [name, `@${handle}`]);
       const text = normalizeSearch([project.name, project.tagline, ...ownerNames, ...project.tags].join(" "));
-      return (!stage || project.stage === stage) && text.includes(search);
+      return (!category || project.category === category) && (!stage || project.stage === stage) && text.includes(search);
     }).sort(sort === "votes" ? compareProjectRank : sort === "updated"
       ? (a, b) => Date.parse(b.updatedAt ?? b.createdAt) - Date.parse(a.updatedAt ?? a.createdAt)
       : (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  }, [rankedProjects, query, sort, stage]);
+  }, [rankedProjects, query, sort, stage, category]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    for (const [key, value, fallback] of [["q", query.trim(), ""], ["stage", stage, ""], ["sort", sort, "votes"]] as const) {
+    for (const [key, value, fallback] of [["category", category, ""], ["q", query.trim(), ""], ["stage", stage, ""], ["sort", sort, "votes"]] as const) {
       if (value && value !== fallback) params.set(key, value);
       else params.delete(key);
     }
     const search = params.toString();
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`);
-  }, [query, stage, sort]);
+  }, [query, stage, sort, category]);
 
   return (
     <Page wide compact artwork="/sections/projects-v2.webp" title={t("Products")} description={t("Discover projects by Iranian builders and share your feedback.")} action={<Link href="/submit" className="button primary">{t("List a product")}</Link>}>
@@ -70,39 +74,22 @@ export function Projects({ initialQuery, initialStage, initialSort = "votes" }: 
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Product name, builder, or technology")} aria-label={t("Search products")} />
         <FilterSelect label={t("Development stage")} value={stage} onChange={setStage}
           options={[["", t("All stages")], ...Object.entries(stageLabels).map(([key, text]) => [key, t(text)] as const)]} />
+        <FilterSelect label={t("Category")} value={category} onChange={setCategory}
+          options={[["", t("All categories")], ...Object.entries(categoryLabels).map(([key, text]) => [key, t(text)] as const)]} />
         <FilterSelect label={t("Sort projects")} value={sort} onChange={setSort}
           options={[["recent", t("Newest")], ["votes", t("Most votes")], ["updated",t("Recently updated")]]} />
       </div>
       {projects.error ? <LoadError onRetry={() => setAttempt((value) => value + 1)}>{t("Could not load projects.")}</LoadError> : !projects.data ? <LoadingIndicator label={t("Loading projects…")} /> : filtered.length ? (
         <>
           <p className={styles.resultCount} aria-live="polite">{formatNumber(filtered.length)} {t(filtered.length === 1 ? "product" : "products")}</p>
-          <ProjectGrid key={JSON.stringify([query, stage, sort])} projects={filtered} renderCard={(project) => (
+          <ProjectGrid key={JSON.stringify([query, stage, sort, category])} projects={filtered} renderCard={(project) => (
             <ProjectCard project={project} rank={ranks.get(project.slug)} hot={hotSlugs.has(project.slug)} monthlyWinner={winner?.slug === project.slug}
               onVote={(result) => setVotes((last) => ({ ...last, [project.slug]: result }))} />
           )} />
         </>
-      ) : !rankedProjects.length ? <div className={styles.recovery}><Status>{t("No products yet. Share your idea or be the first to launch.")}</Status><Link className="button primary" href="/submit">{t("List a product")}</Link></div> : <div className={styles.recovery}><Status>{t("No projects match these filters.")}</Status><button type="button" className="button" onClick={() => { setQuery(""); setStage(""); setSort("votes"); }}>{t("Clear filters")}</button></div>}
+      ) : !rankedProjects.length ? <div className={styles.recovery}><Status>{t("No products yet. Share your idea or be the first to launch.")}</Status><Link className="button primary" href="/submit">{t("List a product")}</Link></div> : <div className={styles.recovery}><Status>{t("No projects match these filters.")}</Status><button type="button" className="button" onClick={() => { setQuery(""); setCategory(""); setStage(""); setSort("votes"); }}>{t("Clear filters")}</button></div>}
     </Page>
   );
-}
-
-function ShareProject({ name }: { name: string }) {
-  const t = useTranslator();
-  const [copied, setCopied] = useState(false);
-  async function share() {
-    const url = window.location.href.split("#")[0];
-    try {
-      if (navigator.share) await navigator.share({ title: name, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2000);
-      }
-    } catch { /* The person closed the share sheet. */ }
-  }
-  return <button type="button" className="button" onClick={share} aria-live="polite">
-    <ShareNetworkIcon size={17} weight="bold" aria-hidden />{copied ? t("Link copied") : t("Share")}
-  </button>;
 }
 
 export function ProjectDetail({ slug, initialProject }: { slug: string; initialProject?: Project | null }) {
@@ -127,11 +114,12 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
 
   useEffect(() => {
     if (!visible || trackedView.current?.segment === segment) return;
+    track("project_view", { project_id: slug });
     const sent = api(`/projects/${segment}/event`, {
       method: "POST", body: JSON.stringify({ kind: "view" }),
     }).catch(() => {});
     trackedView.current = { segment, sent };
-  }, [segment, visible]);
+  }, [segment, visible, slug]);
 
   if (!project) {
     return (
@@ -157,7 +145,7 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
     {t("Open preview")} <ArrowUpRightIcon aria-hidden size={17} />
   </a>;
   const visit = project.website
-    ? <a className="button primary" href={project.website} target="_blank" rel="noopener noreferrer" onClick={trackClick}>
+    ? <a className="button primary" href={project.website} target="_blank" rel="noopener noreferrer" onClick={() => { track("project_website_click", { project_id: slug, surface: "detail" }); trackClick(); }}>
       {t("Visit product")} <ArrowUpRightIcon aria-hidden size={17} weight="bold" className={styles.flipRtl} />
     </a>
     : previewLink || <a className="button primary" href="#comments">{t("Leave a comment")}</a>;
@@ -173,7 +161,7 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
         {project.website && preview?.url !== project.website && previewLink}
         {owned && !preview && suggestDeployment(project) && <Link className="button primary" href={`/deployments?project=${segment}`}>{t("Deploy this project")}</Link>}
         <Vote key={slug} project={currentProject} variant="wide" onVote={onVote} />
-        <ShareProject name={project.name} />
+        <ProjectActions project={currentProject} surface="detail" />
         {project.githubUrl && <a className="button" href={project.githubUrl} target="_blank" rel="noopener noreferrer">
           <GithubLogoIcon size={17} weight="bold" aria-hidden /><span dir="ltr">GitHub</span>
         </a>}
@@ -318,6 +306,10 @@ function ProjectConversation({ slug, session, owned }: { slug: string; session?:
           <h2 id="comments-title"><ChatsCircleIcon size={20} weight="bold" aria-hidden />{t("Comments")}</h2>
           {comments.length > 0 && <small>{formatNumber(comments.length)}</small>}
         </header>
+        {owned && <details className={styles.replyDetails}>
+          <summary>{t("Request feedback")}</summary>
+          <PostEditor kind="discussion" projectSlug={slug} feedbackRequest onPublish={addPost} />
+        </details>}
         {comments.length > 0 && cards(comments)}
         {posts.error ? <Status error>{t("Could not load comments.")}</Status> : !posts.data ? <Status>{t("Loading comments…")}</Status> :
           !comments.length && <Status>{t("No comments yet.")}</Status>}

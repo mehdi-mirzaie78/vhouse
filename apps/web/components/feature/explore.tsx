@@ -1,5 +1,9 @@
 "use client";
 
+import { track } from "../../lib/product-events";
+
+import { discoveryOrder, readSlugs, savedKey, seenKey } from "../../lib/discovery";
+import { ProjectActions } from "./project-actions";
 import { ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand, Info, Pause, Play, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "../ui/locale-link";
@@ -16,6 +20,7 @@ import { LoadError, MakerAvatar, normalizeSearch, useResource, Vote } from "./sh
 import styles from "./explore.module.css";
 
 export function Explore() {
+  const { formatNumber } = useFormats();
   const t = useTranslator();
   const [attempt, retry] = useState(0);
   const { data, error } = useResource<Project[]>("/projects", attempt);
@@ -32,12 +37,38 @@ export function Explore() {
   const input = useRef<HTMLInputElement>(null);
   const [frozen, setFrozen] = useState<number>();
   const leader = useMemo(() => data?.filter(({ votes }) => votes > 0).sort(compareProjectRank)[0]?.slug, [data]);
+  const ordered = useMemo(() => data && discoveryOrder(data, readSlugs(seenKey), readSlugs(savedKey)), [data]);
   const projects = useMemo(() => {
     const term = normalizeSearch(query);
-    return data?.filter((p) => !term || normalizeSearch([
+    return ordered?.filter((p) => !term || normalizeSearch([
       p.name, p.tagline, ...p.tags, ...projectOwners(p).flatMap((owner) => [owner.name, owner.handle]),
-    ].join(" ")).includes(term)).sort((a, b) => projectScreens(b).length - projectScreens(a).length || b.votes - a.votes);
-  }, [data, query]);
+    ].join(" ")).includes(term));
+  }, [ordered, query]);
+  const viewed = useRef(new Set<string>());
+  const currentSlug = projects?.[active]?.slug;
+  useEffect(() => {
+    if (!currentSlug || viewed.current.has(currentSlug)) return;
+    let timer: number | undefined;
+    function schedule(slug: string) {
+      window.clearTimeout(timer);
+      if (document.hidden || viewed.current.has(slug)) return;
+      timer = window.setTimeout(() => {
+        viewed.current.add(slug);
+        if (viewed.current.size === 1) track("explore_open");
+        if (viewed.current.size === 3) track("explore_three");
+        try {
+          localStorage.setItem(seenKey, JSON.stringify([slug, ...readSlugs(seenKey).filter(s => s !== slug)].slice(0, 300)));
+        } catch { /* Continue without history. */ }
+      }, 750);
+    }
+    const resume = () => schedule(currentSlug);
+    resume();
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [currentSlug]);
 
   function changeQuery(value: string) {
     setQuery(value);
@@ -67,6 +98,10 @@ export function Explore() {
   return (
     <div ref={root} className={styles.explore} style={frozen ? { height: frozen } : undefined}>
       <header className={styles.header}>
+        {!searching && projects?.[active] && <>
+          <span className={styles.remaining}>{t("{count} left", { count: formatNumber(projects.length - active - 1) })}</span>
+          <ProjectActions key={projects[active].slug} project={{ ...projects[active], ...votes[projects[active].slug] }} surface="explore" />
+        </>}
         {searching ? <div className={styles.search}>
           <Search size={19} aria-hidden />
           <input ref={input} type="search" enterKeyHint="search" dir="auto" value={query} aria-label={t("Search products")}
@@ -91,6 +126,7 @@ export function Explore() {
             const index = Math.round(el.scrollTop / el.clientHeight);
             if (index !== active && projects[index]) {
               if (el.contains(document.activeElement)) el.focus({ preventScroll: true });
+              track("explore_swipe", { project_id: projects[index].slug, position: index + 1 });
               setActive(index);
               setHint(false);
             }
@@ -234,9 +270,10 @@ function Reel({ project, active, playing, setPlaying, hint, top, onVote }: {
             </div>
             <div className={styles.maker}><MakerAvatar maker={project.maker} className={styles.avatar} /><bdi>{project.maker.name}</bdi></div>
           </div>
-          <Vote project={project} variant="compact" className={styles.vote} onVote={onVote} />
+          <Vote surface="explore" project={project} variant="compact" className={styles.vote} onVote={onVote} />
         </div>
-        <p className={styles.tagline} dir="auto">{project.tagline}</p>
+        {project.feedback ? <Link className={styles.request} href={`/community/posts/${project.feedback.id}`}>{t("Feedback")} · {project.feedback.title}</Link>
+          : <p className={styles.tagline} dir="auto">{project.tagline}</p>}
         {project.description !== project.tagline && <p className={styles.description} dir="auto">{project.description}</p>}
         <div className={styles.level} data-level={tier.level}>
           <LevelModel className={styles.model} level={tier.level} category={project.category} />
@@ -262,7 +299,7 @@ function Reel({ project, active, playing, setPlaying, hint, top, onVote }: {
           {stack.map((item, i) => <span key={`${i}:${item}`} dir="auto">{item}</span>)}
         </div>}
         <div className={styles.actions}>
-          {project.website && <a className={styles.visit} href={project.website} target="_blank" rel="noopener noreferrer">{t("Visit website")}<ArrowUpRight size={20} aria-hidden /></a>}
+          {project.website && <a className={styles.visit} href={project.website} onClick={() => track("project_website_click", { project_id: project.slug, surface: "explore" })} target="_blank" rel="noopener noreferrer">{t("Visit website")}<ArrowUpRight size={20} aria-hidden /></a>}
           <Link prefetch={false} href={`/projects/${encodeURIComponent(project.slug)}`}><Info size={20} aria-hidden />{t("Details")}</Link>
         </div>
       </div>

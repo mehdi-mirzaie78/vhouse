@@ -1,3 +1,4 @@
+import type { ToolSummary } from "./tools";
 import type { Maker, Post, Project } from "./types";
 
 /** Public origin used for canonical URLs, the sitemap and robots.txt. */
@@ -32,11 +33,11 @@ export const articlePath = (article: Pick<PublicArticle, "kind" | "slug">) =>
 export function publicContent() {
   return Promise.all([
     publicList<Project>("/projects"),
-    publicList<PublicMaker>("/makers"),
+    publicList<Maker & PublicMaker>("/makers"),
     publicList<Post>("/posts"),
     publicList<PublicArticle>("/hub/articles"),
     publicList<PublicSetup>("/setups"),
-    publicList<PublicTool>("/tools"),
+    publicList<ToolSummary>("/tools"),
   ]);
 }
 

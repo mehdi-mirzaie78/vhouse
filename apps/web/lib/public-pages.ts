@@ -1,3 +1,4 @@
+import { isCollection } from "./collections";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
@@ -21,7 +22,7 @@ async function getPageData<T>(path: string): Promise<T | null> {
   } catch {
     return null;
   }
-  if (response.status === 404) notFound();
+  if (response.status === 404 && !isCollection(path.replace("/makers/", "/builders/"))) notFound();
   if (!response.ok) return null;
   return response.json();
 }

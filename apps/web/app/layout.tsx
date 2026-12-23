@@ -87,6 +87,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         {process.env.NODE_ENV === "production" && <>
         <Script id="microsoft-clarity" strategy="afterInteractive">
           {`(function(c,l,a,r,i,t,y){
+        if (location.hostname !== "vhouse.org") return;
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
         t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
         y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
@@ -97,6 +98,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
 function gtag(){window.dataLayer.push(arguments);}
 gtag('js', new Date());
 (function(w,d){
+  if (location.hostname !== "vhouse.org") return;
   var s=d.createElement('script');
   s.async=true;
   s.src='https://www.googletagmanager.com/gtm.js?id=GTM-WHZXBBKJ';

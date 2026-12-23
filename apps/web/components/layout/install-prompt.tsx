@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "../../lib/product-events";
 import { useEffect, useState } from "react";
 import { usePathname } from "../../lib/locale-navigation";
 import { DownloadSimpleIcon, ExportIcon, PlusSquareIcon, XIcon } from "@phosphor-icons/react";
@@ -47,6 +48,7 @@ export function InstallPrompt() {
       setMode("android");
     };
     const onInstalled = () => {
+      track("pwa_install");
       setMode(null);
       setEvent(null);
       try { localStorage.setItem(storageKey, "1"); } catch { /* storage unavailable */ }

@@ -792,3 +792,8 @@
 
 :global([data-theme="light"]) .discoverBar { box-shadow: 0 10px 28px #26331214; }
 :global([data-theme="light"]) .railIcon[data-accent="gold"] { color: #8a6500; }
+.feedback { margin-block:24px; padding:16px; border:1px solid var(--line); background:var(--surface); border-radius:16px; }
+.feedback h3 { margin:0 0 12px; }
+.feedback div { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; border-top:1px solid var(--line); padding-block:8px; overflow-wrap:anywhere; }
+.feedback a { display:flex; gap:6px; align-items:center; min-height:44px; }
+.feedback a:first-child { color:var(--lime); font-weight:700; }
