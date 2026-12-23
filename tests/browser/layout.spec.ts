@@ -30,3 +30,24 @@ test("active community tab stays inside the mobile navigation strip", async ({ p
   })).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(322);
 });
+
+test("mobile discovery reserves space until the first project arrives", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/api/projects", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const placeholder = page.locator("#launches [role=status]").first();
+    await expect(placeholder).toBeVisible();
+    expect((await placeholder.boundingBox())!.height).toBeGreaterThan(300);
+  } finally {
+    release();
+  }
+  const first = page.locator("#launches article").first();
+  await expect(first).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

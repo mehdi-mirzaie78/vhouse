@@ -1,6 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import type { Project } from "../../lib/types";
+import { ProjectIcon } from "../feature/project-icon";
+import Link from "../ui/locale-link";
+import { useTranslator } from "../ui/locale-provider";
 import type { GlobeHandle } from "./orbit-globe";
 import styles from "./home.module.css";
 
@@ -70,13 +75,20 @@ function canUseWebGL() {
   }
 }
 
-export function Orbit() {
+export function Orbit({ projects }: { projects: Project[] }) {
+  const t = useTranslator();
+  const [index, setIndex] = useState(0);
+  const active = projects.length ? projects[index % projects.length] : undefined;
+  const startPoint = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const globeRef = useRef<GlobeHandle | null>(null);
+  const [decorative, setDecorative] = useState(true);
   const [live, setLive] = useState(false);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const mobile = window.matchMedia("(max-width: 760px)");
     let cancelled = false;
 
     const stop = () => {
@@ -88,7 +100,8 @@ export function Orbit() {
 
     const start = () => {
       cancelled = false;
-      if (query.matches || !canvasRef.current || !canUseWebGL()) return;
+      setDecorative(mobile.matches);
+      if (mobile.matches || query.matches || !canvasRef.current || !canUseWebGL()) return;
       import("./orbit-globe").then(({ createGlobe }) => {
         if (cancelled || !canvasRef.current || globeRef.current) return;
         try {
@@ -101,21 +114,32 @@ export function Orbit() {
     };
 
     const onChange = () => { stop(); start(); };
+    mobile.addEventListener("change", onChange);
     query.addEventListener("change", onChange);
     start();
     return () => {
+      mobile.removeEventListener("change", onChange);
       query.removeEventListener("change", onChange);
       stop();
     };
   }, []);
 
   return (
-    <div
+    <div className={styles.orbitWrap} inert={decorative}>
+    <button
+      type="button"
       dir="ltr"
-      aria-hidden="true"
+      aria-label={projects.length > 1 ? t("Next project") : t("Discover projects")}
+      onClick={(event) => {
+        if (event.detail && dragged.current) return;
+        if (projects.length > 1) setIndex((n) => (n + 1) % projects.length);
+        else document.getElementById("launches")?.scrollIntoView();
+      }}
       className={styles.orbitStage}
       data-live={live || undefined}
       onPointerMove={(event) => {
+        const start = startPoint.current;
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6) dragged.current = true;
         const globe = globeRef.current;
         if (!globe) return;
         if (event.buttons && event.currentTarget.hasPointerCapture(event.pointerId)) {
@@ -127,13 +151,15 @@ export function Orbit() {
         globe.pointer(((event.clientX - box.left) / box.width - 0.5) * 2, ((event.clientY - box.top) / box.height - 0.5) * 2);
       }}
       onPointerDown={(event) => {
+        dragged.current = false;
+        startPoint.current = { x: event.clientX, y: event.clientY };
         const globe = globeRef.current;
         if (!globe || (event.pointerType === "mouse" && event.button !== 0)) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         globe.dragStart(event.clientX);
       }}
-      onPointerUp={() => globeRef.current?.dragEnd()}
-      onPointerCancel={() => globeRef.current?.dragEnd()}
+      onPointerUp={() => { startPoint.current = null; globeRef.current?.dragEnd(); }}
+      onPointerCancel={() => { startPoint.current = null; globeRef.current?.dragEnd(); }}
       onLostPointerCapture={() => globeRef.current?.dragEnd()}
       onPointerLeave={(event) => {
         if (event.pointerType === "mouse") globeRef.current?.pointerLeave();
@@ -245,6 +271,13 @@ export function Orbit() {
           </g>
         </g>
       </svg>
+    </button>
+    {active && (
+      <Link href={`/projects/${active.slug}`} className={styles.orbitProject} aria-live="polite">
+        <ProjectIcon key={active.slug} project={active} size="sm" />
+        <span><strong dir="auto">{active.name}</strong><small>{t("View project")} <ArrowUpRight size={13} aria-hidden /></small></span>
+      </Link>
+    )}
     </div>
   );
 }

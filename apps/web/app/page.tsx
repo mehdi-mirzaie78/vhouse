@@ -1,13 +1,10 @@
 import { getTranslator } from "../lib/locale-server";
 import Link from "../components/ui/locale-link";
-import { ArrowDown, ArrowRight, ArrowUpRight, HandHelping, MessageCircle, Users } from "lucide-react";
-import { RocketLaunchIcon, SparkleIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowRight, ArrowUpRight, HandHelping, MessageCircle, Users } from "lucide-react";
 import { HomeCommunity } from "../components/hub/hub";
-import { Orbit } from "../components/home/orbit";
 import { LaunchFeed } from "../components/home/launch-feed";
 import { StageWorld } from "../components/home/stage-world";
 import { CommunitySocial } from "../components/home/community-social";
-import { SocialLinks } from "../components/layout/social-links";
 import { stageLabels, type Stage } from "../lib/types";
 import styles from "../components/home/home.module.css";
 
@@ -41,24 +38,6 @@ export default async function Home() {
   const t = await getTranslator();
   return (
     <div className={styles.home}>
-      <section className={`shell ${styles.hero}`} aria-labelledby="hero-title">
-        <div className={styles.heroCopy}>
-          <h1 id="hero-title">
-            {t("Build it. Ship it.")}
-            <span className={styles.heroTyping}><span>{t("Build together.")}</span></span>
-          </h1>
-          <p className={styles.intro}>{t("Home for Iran's independent makers: build, share your ideas and get help when you're stuck.")}</p>
-          <div className={styles.heroActions}>
-            <Link className={`button primary ${styles.heroButton}`} href="/submit"><RocketLaunchIcon size={19} weight="fill" aria-hidden /><span>{t("Launch your project")}</span></Link>
-            <Link className={`button ${styles.agentHeroButton}`} href="/mcp"><SparkleIcon size={18} weight="fill" aria-hidden /><span>{t("Build with AI")}</span><bdi dir="ltr" className={styles.mcpTag}>MCP</bdi></Link>
-          </div>
-          <SocialLinks variant="hero" label={t("Social links")} telegramAction={t("Join the Telegram group now")} />
-          <a className={styles.heroLaunchLink} href="#launches">{t("Discover projects")} <ArrowDown size={16} aria-hidden /></a>
-        </div>
-        <div className={styles.heroArt}>
-          <Orbit />
-        </div>
-      </section>
       <LaunchFeed />
       <HomeCommunity />
       <section className={`shell ${styles.worlds}`} aria-labelledby="worlds-title">

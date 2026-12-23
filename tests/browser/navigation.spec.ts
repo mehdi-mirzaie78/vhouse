@@ -5,10 +5,14 @@ for (const width of [320, 390, 900, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/en/mcp');
     const navigation = page.getByRole('navigation', { name: width <= 850 ? 'Bottom navigation' : 'Main navigation', exact: true });
-    await expect(navigation.getByRole('link', { name: 'Deployments', exact: true })).toBeVisible();
+    const deployments = navigation.getByRole('link', { name: 'Deployments', exact: true });
     if (width <= 850) {
       await expect(navigation.getByRole('link')).toHaveCount(4);
+      await expect(navigation.getByRole('link').nth(2)).toHaveAccessibleName('Explore');
+      await expect(deployments).toHaveCount(0);
       await expect(navigation.getByRole('button', { name: 'More navigation' })).toHaveAttribute('data-selected', '');
+    } else {
+      await expect(deployments).toBeVisible();
     }
     const trigger = navigation.getByRole('button', { name: 'More navigation', exact: true });
     await trigger.click();
@@ -28,7 +32,8 @@ for (const width of [320, 390, 900, 1440]) {
     await dialog.getByRole('link', { name: 'Deployments', exact: true }).click();
     await expect(page).toHaveURL(/\/en\/deployments$/);
     await expect(dialog).toHaveCount(0);
-    await expect(navigation.getByRole('link', { name: 'Deployments', exact: true })).toHaveAttribute('aria-current', 'page');
+    if (width <= 850) await expect(trigger).toHaveAttribute('data-selected', '');
+    else await expect(deployments).toHaveAttribute('aria-current', 'page');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBeTruthy();
   });
 }

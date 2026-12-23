@@ -324,6 +324,7 @@ export function ProjectCard({ project, rank, hot, weekly, monthlyWinner, heading
         {project.tags.length > 0 && <Tags tags={project.tags} projectHref={href} />}
         <div className={styles.cardFooter}>
           <ProjectOwners project={project} />
+          <Link href={href} className={styles.cardDetails}>{t("View project")}</Link>
           {project.website ? <a className={styles.cardAction} href={project.website} target="_blank" rel="noopener noreferrer"
             aria-label={t("Visit {name} website", { name: project.name })} title={t("Visit website")}>
             <ArrowUpRightIcon size={18} weight="bold" aria-hidden />

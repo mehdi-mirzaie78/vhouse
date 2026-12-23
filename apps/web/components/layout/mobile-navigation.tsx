@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslator } from "../ui/locale-provider";
-import { ChatsCircleIcon, CompassIcon, HouseIcon, RocketLaunchIcon } from "@phosphor-icons/react";
+import { ChatsCircleIcon, CompassIcon, FilmStripIcon, HouseIcon } from "@phosphor-icons/react";
 import { NavigationMore, navigationGroups } from "./navigation-more";
 import Link from "../ui/locale-link";
 import { useRouter } from "../../lib/locale-navigation";
@@ -10,8 +10,8 @@ import { startTransition, useOptimistic, type CSSProperties } from "react";
 const destinations = [
   { href: "/", label: "Home", icon: HouseIcon },
   { href: "/projects", label: "Products", icon: CompassIcon },
+  { href: "/explore", label: "Explore", icon: FilmStripIcon },
   { href: "/community", label: "Community", icon: ChatsCircleIcon },
-  { href: "/deployments", label: "Deployments", icon: RocketLaunchIcon },
 ];
 
 /** Top-level routes that show the bottom navigation. Every other route gets a back bar instead. */
@@ -29,7 +29,7 @@ export function MobileNavigation({ path }: { path: string }) {
       style={{ "--tab-count": destinations.length + 1, "--active-tab": Math.max(selectedIndex, 0) } as CSSProperties}>
       <span className="mobile-tab-indicator" data-visible={selectedIndex >= 0} aria-hidden />
       {destinations.map(({ href, label, icon: Icon }, index) => (
-        <Link key={href} href={href} className="mobile-tab"
+        <Link key={href} href={href} className="mobile-tab" data-explore={href === "/explore" || undefined}
           data-selected={selectedIndex === index ? "" : undefined}
           onNavigate={(event) => {
             if (path === href && window.location.search === "") return;

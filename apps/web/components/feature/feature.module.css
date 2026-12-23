@@ -302,6 +302,16 @@
 .ownerPopover .projectMaker { display: flex; padding: 6px 8px; border-radius: 7px; }
 .ownerPopover .projectMaker:is(:hover, :focus-visible) { background: var(--control-hover); }
 .ownerPopover .projectMaker:focus-visible { outline-offset: -2px; }
+.cardDetails {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--lime);
+}
+.cardDetails:hover { text-decoration: underline; }
 .cardAction {
   display: inline-grid;
   place-items: center;

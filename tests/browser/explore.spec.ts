@@ -22,10 +22,9 @@ test("Explore opens from the dock and separates image controls from project navi
   const { first, projects } = await gallery(page);
   await page.goto("/en/projects");
   const tabs = page.getByRole("navigation", { name: "Bottom navigation" });
-  await tabs.getByRole("button", { name: "More navigation" }).click();
-  const explore = page.getByRole("dialog").getByRole("link", { name: "Explore", exact: true });
+  const explore = tabs.getByRole("link", { name: "Explore", exact: true });
   await explore.click();
-  await expect(tabs.getByRole("button", { name: "More navigation" })).toHaveAttribute("data-selected", "");
+  await expect(explore).toHaveAttribute("aria-current", "page");
   const reel = page.getByRole("article", { name: first.name });
   await expect(reel).toBeInViewport();
   await expect(reel.getByRole("button", { name: "Play images" })).toBeVisible();

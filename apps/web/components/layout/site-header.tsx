@@ -78,7 +78,7 @@ export function SiteHeader() {
 
   return (
     <>
-      <header className="site-header" data-subroute={tabRoute ? undefined : ""}>
+      <header className="site-header" data-home={path === "/" || undefined} data-subroute={tabRoute ? undefined : ""}>
         {!tabRoute && <AppBar path={path} canGoBack={navigated} onSearch={() => setSearch(true)} />}
         <div className="shell header-inner">
           <Brand />

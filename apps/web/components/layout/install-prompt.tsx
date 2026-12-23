@@ -8,8 +8,7 @@ import styles from "./install-prompt.module.css";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 
-const storageKey = "vhouse:install-dismissed";
-const snoozeDays = 14;
+const storageKey = "vhouse:install-shown";
 // Do not interrupt sign-in, publishing or the offline screen.
 const quietRoutes = ["/explore", "/login", "/register", "/submit", "/offline", "/mcp/"];
 
@@ -17,17 +16,13 @@ function standalone() {
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
-function snoozed() {
+function alreadySeen() {
   try {
-    const until = Number(localStorage.getItem(storageKey));
-    return Number.isFinite(until) && until > Date.now();
+    // A dismissal in the old 14-day scheme also counts as a previous impression.
+    return localStorage.getItem(storageKey) !== null || localStorage.getItem("vhouse:install-dismissed") !== null;
   } catch {
-    return false;
+    return true; // Avoid repeated prompts when storage is blocked.
   }
-}
-
-function snooze(days = snoozeDays) {
-  try { localStorage.setItem(storageKey, String(Date.now() + days * 86_400_000)); } catch { /* storage unavailable */ }
 }
 
 // iPhone and iPad (iPadOS reports a Mac with touch). iOS has no install event, so we explain the Share menu.
@@ -41,42 +36,76 @@ export function InstallPrompt() {
   const path = usePathname();
   const [event, setEvent] = useState<InstallEvent | null>(null);
   const [mode, setMode] = useState<"android" | "ios" | null>(null);
+  const [shownOn, setShownOn] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    if (standalone() || snoozed()) return;
-    let timer: number | undefined;
-    const show = (next: "android" | "ios") => { timer = window.setTimeout(() => setMode(next), 2500); };
     const onPrompt = (incoming: Event) => {
       incoming.preventDefault();
+      if (standalone() || alreadySeen()) return;
       setEvent(incoming as InstallEvent);
-      show("android");
+      setMode("android");
     };
-    const onInstalled = () => { snooze(3650); setMode(null); };
+    const onInstalled = () => {
+      setMode(null);
+      setEvent(null);
+      try { localStorage.setItem(storageKey, "1"); } catch { /* storage unavailable */ }
+    };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
-    if (appleMobile()) show("ios");
+    if (appleMobile() && !standalone() && !alreadySeen()) setMode("ios");
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
-  if (!mode || quietRoutes.some((route) => path.startsWith(route))) return null;
+  useEffect(() => {
+    if (!mode || quietRoutes.some((route) => path.startsWith(route)) || alreadySeen()) return;
+    let cancelled = false;
+    let timer: number | undefined;
+    const show = () => {
+      if (cancelled || document.hidden || standalone() || alreadySeen()) return;
+      try { localStorage.setItem(storageKey, "1"); } catch { return; }
+      setShownOn(path);
+    };
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      timer = window.setTimeout(() => {
+        // Serialize simultaneous first visits across tabs when Web Locks are available.
+        if (navigator.locks) void navigator.locks.request(storageKey, show).catch(show);
+        else show();
+      }, 2500);
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+      setShownOn(null);
+    };
+  }, [mode, path]);
 
-  const close = (days?: number) => {
-    snooze(days);
+  if (!mode || shownOn !== path) return null;
+
+  const close = () => {
     setLeaving(true);
     window.setTimeout(() => { setMode(null); setLeaving(false); }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200);
   };
 
   const install = async () => {
     if (!event) return;
-    await event.prompt();
-    const { outcome } = await event.userChoice;
-    setEvent(null);
-    close(outcome === "accepted" ? 3650 : snoozeDays);
+    try {
+      await event.prompt();
+      await event.userChoice;
+    } catch {
+      // The browser may invalidate a deferred prompt before it is used.
+    } finally {
+      setEvent(null);
+      close();
+    }
   };
 
   return (
@@ -94,7 +123,7 @@ export function InstallPrompt() {
       {mode === "android" && event && <button type="button" className={`button primary ${styles.install}`} onClick={install}>
         <DownloadSimpleIcon size={18} weight="bold" aria-hidden />{t("Install")}
       </button>}
-      <button type="button" className={styles.close} onClick={() => close()} aria-label={t("Not now")}>
+      <button type="button" className={styles.close} onClick={close} aria-label={t("Not now")}>
         <XIcon size={18} weight="bold" aria-hidden />
       </button>
     </aside>

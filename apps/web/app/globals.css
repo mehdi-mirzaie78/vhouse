@@ -440,6 +440,19 @@ dialog[open]::backdrop {
     transition: color 160ms ease, scale 160ms ease;
   }
   .mobile-tab svg { flex: none; }
+  .mobile-tab[data-explore] svg {
+    color: var(--lime);
+    background: color-mix(in srgb, var(--lime) 12%, transparent);
+    border-radius: 9px;
+    padding: 3px 6px;
+    width: 34px;
+    height: 27px;
+    margin-block: -2px;
+  }
+  .mobile-tab[data-explore][data-selected] svg {
+    color: var(--canvas);
+    background: var(--lime);
+  }
   .mobile-tab[data-selected] { color: var(--lime); }
   .mobile-tab:active { scale: .9; transition-duration: 80ms; }
   .mobile-tab span { transition: opacity 160ms ease; }
@@ -666,6 +679,9 @@ body { line-height: 1.6; font-size: 1rem; text-rendering: optimizeLegibility; fo
 @media (max-width: 850px) {
   .header-inner { flex-wrap: wrap; min-block-size: 0; row-gap: 10px; padding-block: 10px 12px; }
   .header-tools .search-trigger { display: none; }
+  /* The home feed already has a full-width project search field. */
+  .site-header[data-home] .search-trigger { display: inline-flex; }
+  .site-header[data-home] .search-bar { display: none; }
   .search-bar {
     display: flex;
     flex: 1 0 100%;
@@ -700,6 +716,10 @@ body { line-height: 1.6; font-size: 1rem; text-rendering: optimizeLegibility; fo
   .account-link > svg + span { display: inline; }
   .header-actions { gap: 8px; }
   .header-tools { gap: 6px; }
+}
+@media (max-width: 400px) {
+  .site-header[data-home] .account-link > svg + span { display: none; }
+  .site-header[data-home] .account-link:has(> svg) { inline-size: 44px; padding: 0; }
 }
 @media (max-width: 365px) {
   .account-link > svg + span { display: none; }

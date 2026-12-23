@@ -84,6 +84,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <ServiceWorker />
           <ReadingBuddy />
         </LocaleProvider>
+        {process.env.NODE_ENV === "production" && <>
         <Script id="microsoft-clarity" strategy="afterInteractive">
           {`(function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
@@ -103,6 +104,7 @@ gtag('js', new Date());
   first.parentNode.insertBefore(s,first);
 })(window,document);`}
         </Script>
+        </>}
       </body>
     </html>
   );

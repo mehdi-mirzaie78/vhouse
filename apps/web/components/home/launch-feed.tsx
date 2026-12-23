@@ -1,7 +1,8 @@
 "use client";
 
 import { useFormats, useTranslator } from "../ui/locale-provider";
-import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { Orbit } from "./orbit";
+import { ArrowDown, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import { FireIcon, FlaskIcon, GitBranchIcon, LightbulbIcon, RocketLaunchIcon, SquaresFourIcon, TrophyIcon, type Icon } from "@phosphor-icons/react";
 import Link from "../ui/locale-link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -99,6 +100,23 @@ export function LaunchFeed() {
         onVote={(result) => updateVote(project.slug, result)} />;
 
   return (
+    <>
+      <section className={`shell ${styles.hero}`} aria-labelledby="hero-title">
+        <div className={styles.heroCopy}>
+          <h1 id="hero-title">
+            {t("Build it. Ship it.")}
+            <span className={styles.heroTyping}><span>{t("Build together.")}</span></span>
+          </h1>
+          <p className={styles.intro}>{t("Discover what Iranian makers are building, share your project and get feedback.")}</p>
+          <div className={styles.heroActions}>
+            <a className={`button primary ${styles.heroButton}`} href="#launches"><span>{t("Discover projects")}</span><ArrowDown size={18} aria-hidden /></a>
+            <Link className={`button ${styles.heroButton}`} href="/submit"><RocketLaunchIcon size={18} weight="fill" aria-hidden /><span>{t("Share a project")}</span></Link>
+          </div>
+        </div>
+        <div className={styles.heroArt}>
+          <Orbit projects={launched.slice().sort(compareProjectRank).slice(0, 6)} />
+        </div>
+      </section>
     <section className={`shell ${styles.launches}`} id="launches" aria-labelledby="launches-title" tabIndex={-1}>
       <div className={styles.discoverHead}>
         <h2 id="launches-title">{t("Discover projects")}</h2>
@@ -192,6 +210,7 @@ export function LaunchFeed() {
         </>
       )}
     </section>
+    </>
   );
 }
 

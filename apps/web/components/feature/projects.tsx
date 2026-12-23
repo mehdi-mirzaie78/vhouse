@@ -235,11 +235,36 @@ export function ProjectDetail({ slug, initialProject }: { slug: string; initialP
         </aside>
       </div>
       <ProjectConversation key={slug} slug={slug} session={session.data} owned={owned} />
+      <RelatedProjects project={project} />
       <div className={styles.mobileActions}>
         <Vote project={currentProject} variant="wide" onVote={onVote} />
         {visit}
       </div>
     </Page>
+  );
+}
+
+function RelatedProjects({ project }: { project: Project }) {
+  const t = useTranslator();
+  const { data } = useResource<Project[]>("/projects");
+  const tags = new Set(project.tags.map(normalizeSearch));
+  const similar = (data ?? [])
+    .filter((item) => item.slug !== project.slug && Date.parse(item.createdAt) <= Date.now())
+    .map((item) => ({
+      item,
+      score: (item.category === project.category ? 3 : 0)
+        + item.tags.filter((tag) => tags.has(normalizeSearch(tag))).length,
+    }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || compareProjectRank(a.item, b.item))
+    .slice(0, 3)
+    .map(({ item }) => item);
+  if (!similar.length) return null;
+  return (
+    <section className={styles.projectHistory} aria-labelledby="similar-title">
+      <h2 id="similar-title">{t("Similar projects")}</h2>
+      <ProjectGrid projects={similar} renderCard={(item) => <ProjectCard project={item} headingLevel={3} />} />
+    </section>
   );
 }
 
