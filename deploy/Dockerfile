@@ -26,7 +26,9 @@ RUN DATABASE_URL=postgresql://localhost:5432/vhouse bun run --cwd apps/api build
 
 FROM dependencies AS web-build
 COPY apps/web apps/web
-ENV API_ORIGIN=http://api:4000 NEXT_TELEMETRY_DISABLED=1
+# Releases require green CI for this exact commit, which includes the type check. Repeating it here
+# needs about 750 MB of extra memory on the production host.
+ENV API_ORIGIN=http://api:4000 NEXT_TELEMETRY_DISABLED=1 VHOUSE_SKIP_TYPECHECK=1
 RUN bun run --cwd apps/web build
 
 FROM workspace AS api-dependencies

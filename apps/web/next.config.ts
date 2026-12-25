@@ -6,7 +6,11 @@ const config: NextConfig = {
   poweredByHeader: false,
   skipProxyUrlNormalize: true,
   // Production checks source and its own generated routes, not stale browser-test caches.
-  typescript: { tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json" },
+  typescript: {
+    tsconfigPath: process.env.NODE_ENV === "production" ? "tsconfig.build.json" : "tsconfig.json",
+    // Set only by the release image: CI has already type-checked the same commit.
+    ignoreBuildErrors: process.env.VHOUSE_SKIP_TYPECHECK === "1",
+  },
   // Next.js blocks /_next dev requests from any host but the one the dev
   // server started with, which kills hydration (and HMR) over 127.0.0.1.
   allowedDevOrigins: ["127.0.0.1", "0.0.0.0"],
