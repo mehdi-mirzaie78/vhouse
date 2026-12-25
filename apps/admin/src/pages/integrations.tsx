@@ -203,6 +203,16 @@ export const IntegrationsPage = () => {
     refresh();
   };
 
+  const refreshSent = async (row: IntegrationRow) => {
+    try {
+      const response = await customMutate({ url: endpoint(`/telegram/${row.id}/refresh-sent`), method: "post", values: {} });
+      message.success(`${response.data?.queued ?? 0} پیام برای ویرایش در صف قرار گرفت.`);
+    } catch (error) {
+      message.error(extractErrorMessage(error));
+    }
+    refresh();
+  };
+
   const retryFailed = async (row: IntegrationRow) => {
     try {
       const response = await customMutate({
@@ -306,6 +316,15 @@ export const IntegrationsPage = () => {
                     onConfirm={() => void backfill(row)}
                   >
                     <Button icon={<HistoryOutlined />} loading={isMutating}>ارسال محتوای قبلی (فقط یک‌بار)</Button>
+                  </Popconfirm>
+                )}
+                {canManage && row.enabled && row.counts.sent > 0 && (
+                  <Popconfirm
+                    title="پیام‌های ارسال‌شده ویرایش شوند؟"
+                    description="متن و عکس هر پیام با وضعیت فعلی سایت یکی می‌شود. پیام تازه‌ای ارسال نمی‌شود."
+                    onConfirm={() => void refreshSent(row)}
+                  >
+                    <Button icon={<ReloadOutlined />} loading={isMutating}>به‌روزرسانی پیام‌های قبلی</Button>
                   </Popconfirm>
                 )}
                 {canManage && row.counts.failed > 0 && <Button onClick={() => void retryFailed(row)}>تلاش دوباره ناموفق‌ها</Button>}

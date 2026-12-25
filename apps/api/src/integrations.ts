@@ -373,6 +373,17 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     return { queued: result.count };
   }
 
+  /** Queue an in-place edit of every sent message, so it shows the current text and image. */
+  async refreshSent(id: string) {
+    const integration = await this.getTelegram(id);
+    if (!integration.enabled) throw new BadRequestException("اول ارسال به گروه را فعال کنید.");
+    const result = await this.db.integrationDelivery.updateMany({
+      where: { integrationId: id, status: "sent", externalId: { not: null }, event: { in: configuredEvents(integration.events) } },
+      data: { status: "queued", attempts: 0, lastError: null, nextAttemptAt: new Date() },
+    });
+    return { queued: result.count };
+  }
+
   async remove(id: string) {
     await this.getTelegram(id);
     await this.db.integrationDestination.delete({ where: { id } });
@@ -395,10 +406,12 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
           where: { id },
           select: {
             slug: true, name: true, tagline: true,
-            images: { orderBy: [{ position: "asc" }, { id: "asc" }], take: 1, ...image },
+            images: { orderBy: [{ position: "asc" }, { id: "asc" }], select: { id: true, kind: true } },
           },
         });
-        return project && { data: project, image: project.images[0] };
+        if (!project) return null;
+        const screen = projectScreen(project.images);
+        return { data: project, image: screen && await this.db.projectImage.findUnique({ where: { id: screen.id }, ...image }) };
       }
       case "tool.published": {
         const tool = await this.db.tool.findUnique({
@@ -470,6 +483,14 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         try {
           const token = decryptSecret(candidate.integration.encryptedSecret);
           const content = await this.loadContent(event, candidate.entityId);
+          // A saved message ID means this delivery edits that message instead of posting again.
+          const sentId = Number(candidate.externalId?.split(",")[0]);
+          if (!content && sentId) {
+            await this.db.integrationDelivery.updateMany({
+              where: { id: candidate.id, status: "sending", attempts: candidate.attempts + 1 }, data: { status: "sent" },
+            });
+            continue;
+          }
           if (!content) {
             await this.db.integrationDelivery.deleteMany({
               where: { id: candidate.id, status: "sending", attempts: candidate.attempts + 1 },
@@ -478,10 +499,11 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
           }
           const topic = configuredTopics(candidate.integration.topics)[event];
           if (!topic) throw new BadRequestException("برای این نوع محتوا تاپیکی تنظیم نشده است.");
-          const messageId = await sendTelegramContent(token, candidate.integration.target, topic, event, content.data, content.image);
+          if (sentId) await editTelegramContent(token, candidate.integration.target, sentId, event, content.data, content.image);
+          const messageId = sentId || await sendTelegramContent(token, candidate.integration.target, topic, event, content.data, content.image);
           await this.db.integrationDelivery.updateMany({
             where: { id: candidate.id, status: "sending", attempts: candidate.attempts + 1 },
-            data: { status: "sent", externalId: String(messageId), sentAt: new Date(), lastError: null },
+            data: { status: "sent", externalId: String(messageId), sentAt: candidate.sentAt ?? new Date(), lastError: null },
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : "خطای نامشخص در ارسال پیام.";
@@ -564,6 +586,37 @@ async function sendTelegramContent(
   return telegramMessageId(await telegramRequest(token, "sendPhoto", form));
 }
 
+async function editTelegramContent(
+  token: string, target: string, messageId: number, event: ContentEvent, content: ContentPayload, image?: TelegramImage | null,
+) {
+  const text = formatContentMessage(event, content);
+  const message = { chat_id: target, message_id: messageId, parse_mode: "HTML" };
+  if (image) {
+    const form = new FormData();
+    form.set("chat_id", target);
+    form.set("message_id", String(messageId));
+    form.set("media", JSON.stringify({ type: "photo", media: "attach://photo", caption: text, parse_mode: "HTML" }));
+    attachImage(form, "photo", image);
+    await telegramRequest(token, "editMessageMedia", form);
+    return;
+  }
+  try {
+    await telegramRequest(token, "editMessageText", { ...message, text, link_preview_options: { is_disabled: true } });
+  } catch (error) {
+    if (!(error instanceof BadRequestException)) throw error;
+    // The message still has a photo, so its text is a caption.
+    await telegramRequest(token, "editMessageCaption", { ...message, caption: text });
+  }
+}
+
+const screenOrder: Record<string, number> = { web: 0, mobile: 0, tablet: 1, cover: 2 };
+
+/** The image that leads the project card on the site: app screens first, cover artwork last, never the logo. */
+function projectScreen<T extends { kind: string | null }>(images: T[]): T | undefined {
+  const order = (image: T) => screenOrder[image.kind ?? ""] ?? 1;
+  return images.filter(({ kind }) => kind !== "icon").sort((a, b) => order(a) - order(b))[0];
+}
+
 function attachImage(form: FormData, key: string, image: TelegramImage) {
   const extension = image.mimeType === "image/webp" ? "webp" : "jpg";
   form.set(key, new Blob([Buffer.from(image.data)], { type: image.mimeType }), `${key}.${extension}`);
@@ -628,8 +681,8 @@ async function telegramRequest<T = Record<string, unknown>>(token: string, metho
     throw new BadGatewayException("سرور به Telegram Bot API دسترسی ندارد. اتصال شبکه یا پراکسی سرور را بررسی کنید.");
   }
   const body = response.data as { ok?: boolean; result?: T; description?: string } | null;
-  // The topic is already closed.
-  if (body?.description?.includes("TOPIC_NOT_MODIFIED")) return true as T;
+  // The topic is already closed, or the message already has this content.
+  if (body?.description && /TOPIC_NOT_MODIFIED|message is not modified/.test(body.description)) return true as T;
   if (response.status !== 200 || !body?.ok || !body.result) {
     if (response.status === 401) throw new BadRequestException("توکن ربات در تلگرام معتبر نیست. توکن تازه را در تنظیمات گروه ذخیره کنید.");
     if (response.status === 403) throw new BadRequestException("تلگرام دسترسی ربات به مقصد را رد کرد. عضویت و مجوز ارسال ربات را بررسی کنید.");
@@ -697,6 +750,12 @@ export class IntegrationsController {
   async backfill(@Param("id") id: string, @Req() req: Request) {
     await this.rbac.requireAdmin(req, "integrations.manage");
     return this.integrations.backfill(id);
+  }
+
+  @Post("telegram/:id/refresh-sent")
+  async refreshSent(@Param("id") id: string, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "integrations.manage");
+    return this.integrations.refreshSent(id);
   }
 
   @Post("telegram/:id/retry-failed")

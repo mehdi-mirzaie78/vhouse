@@ -5,7 +5,7 @@ import https from "node:https";
 import { Readable } from "node:stream";
 import { test } from "node:test";
 import { Database } from "../src/database";
-import { IntegrationsService, queueGroup, queuePost, queuePublishedArticle, queuePublishedTool, queueSetup } from "../src/integrations";
+import { IntegrationsService, queueContent, queueGroup, queuePost, queuePublishedArticle, queuePublishedTool, queueSetup } from "../src/integrations";
 import { startTestApp } from "./test-app";
 
 test("Telegram group topics", { timeout: 120_000 }, async (t) => {
@@ -127,6 +127,37 @@ test("Telegram group topics", { timeout: 120_000 }, async (t) => {
     assert.ok(photo);
     assert.ok(photo.body.includes(String((await topics())["article.published"])));
     assert.ok(photo.body.includes("/blog/with-cover"));
+  });
+
+  await t.test("uses the project's screenshot, not its logo, and edits sent messages in place", async () => {
+    await db.integrationDelivery.deleteMany();
+    const image = (position: number, kind: string | null, data: string) => ({ position, kind, mimeType: "image/webp", data: Buffer.from(data) });
+    const project = await db.project.create({ data: {
+      slug: "with-logo", name: "Logo", tagline: "Tagline", description: "D", category: "ai", stage: "live", website: "", tags: [], art: "code",
+      makerId: maker.id, images: { create: [image(0, "icon", "LOGO"), image(1, "cover", "COVER"), image(2, null, "PLAIN"), image(3, "web", "SCREEN")] },
+    } as never });
+    await queueContent(db, "project.created", project.id, { slug: project.slug, name: project.name, tagline: project.tagline });
+    calls.length = 0;
+    await deliver();
+    const photo = calls.find(({ method }) => method === "sendPhoto");
+    assert.ok(photo?.body.includes("SCREEN"));
+    const before = await db.integrationDelivery.findFirstOrThrow();
+
+    await db.projectImage.deleteMany({ where: { projectId: project.id, kind: "web" } });
+    assert.deepEqual(await service.refreshSent(created.id), { queued: 1 });
+    calls.length = 0;
+    await deliver();
+    assert.deepEqual(calls.map(({ method }) => method), ["editMessageMedia"]);
+    assert.ok(calls[0].body.includes("PLAIN") && calls[0].body.includes(before.externalId!));
+    const after = await db.integrationDelivery.findFirstOrThrow();
+    assert.deepEqual([after.status, after.externalId, after.sentAt], ["sent", before.externalId, before.sentAt]);
+
+    await db.project.delete({ where: { id: project.id } });
+    await service.refreshSent(created.id);
+    calls.length = 0;
+    await deliver();
+    assert.equal(calls.length, 0);
+    assert.equal((await db.integrationDelivery.findFirstOrThrow()).status, "sent");
   });
 
   await t.test("a new group forgets old topics, deliveries and backfill", async () => {
