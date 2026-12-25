@@ -34,12 +34,12 @@ test('Blog Markdown writes, permissions and visibility', { timeout: 120000 }, as
   app.get(IntegrationsService).onModuleDestroy();
   await db.integrationDestination.create({
     data: {
-      provider: 'telegram', name: 'Test channel', target: '@example', encryptedSecret: 'unused',
-      enabled: true, events: ['article.published'],
+      provider: 'telegram', name: 'Test group', target: '@example', encryptedSecret: 'unused',
+      enabled: true, events: ['article.published', 'story.published'],
     },
   });
   const deliveries = (entityId: string) => db.integrationDelivery.findMany({
-    where: { event: 'article.published', entityId }, select: { payload: true },
+    where: { entityId }, select: { payload: true },
   });
 
   async function request(path: string, method = 'GET', body?: unknown, cookie = '') {

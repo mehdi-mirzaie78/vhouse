@@ -6,6 +6,7 @@ import type { Request, Response } from "express";
 import { Auth } from "./auth";
 import { Database, makerSelect } from "./database";
 import { formatProject, projectInclude, projectOwnedBy } from "./projects";
+import { queuePost } from "./integrations";
 import { projectRepository, postInput, postKind, read, replyCursor, replyInput } from "./validation";
 
 @Controller("makers")
@@ -144,9 +145,10 @@ export class PostsController {
       projectId = project.id;
     }
 
-    const post = await this.database.post.create({
-      data: { ...content, makerId: user.id, projectId },
-      include: postInclude,
+    const post = await this.database.$transaction(async (tx) => {
+      const saved = await tx.post.create({ data: { ...content, makerId: user.id, projectId }, include: postInclude });
+      await queuePost(tx, saved);
+      return saved;
     });
     const followers = await this.database.follow.findMany({ where: { followedId: user.id }, select: { followerId: true } });
     if (followers.length) await this.database.notification.createMany({ data: followers.map(f => ({ userId: f.followerId, text: `${user.name} published ${post.title}`, href: `/community/posts/${post.id}` })) });

@@ -31,7 +31,7 @@ import { createTool, findDuplicateTool, toolCategory, toolPatchInput, toolStatus
 import { directorySources } from "./directory/sources";
 import { directorySourceStatus, syncDirectorySource } from "./directory/sync";
 import { getToolsSyncStatus, runToolsSync, taaftSyncEnabled } from "./tools-sync";
-import { queuePublishedArticle, queuePublishedTool } from "./integrations";
+import { queueGroup, queuePost, queuePublishedArticle, queuePublishedTool, queueSetup } from "./integrations";
 import { tehranDay } from "./time";
 import { availability, category, postKind, read, registration, stage } from "./validation";
 import type { Prisma } from "./generated/prisma/client";
@@ -900,18 +900,22 @@ export class AdminService {
       groupId = group.id;
     }
 
-    const created = await this.db.post.create({
-      data: {
-        kind: data.kind,
-        topic: data.topic ?? null,
-        title: data.title,
-        body: data.body,
-        featured: data.featured,
-        hidden: data.hidden,
-        makerId: authorId,
-        projectId,
-        groupId,
-      },
+    const created = await this.db.$transaction(async (tx) => {
+      const post = await tx.post.create({
+        data: {
+          kind: data.kind,
+          topic: data.topic ?? null,
+          title: data.title,
+          body: data.body,
+          featured: data.featured,
+          hidden: data.hidden,
+          makerId: authorId,
+          projectId,
+          groupId,
+        },
+      });
+      await queuePost(tx, post);
+      return post;
     });
     return this.getPost(created.id);
   }
@@ -1022,9 +1026,13 @@ export class AdminService {
 
   async createSetup(authorId: string, rawInput: unknown) {
     const data = read(setupInput, rawInput);
-    return this.db.setup.create({
-      data: { ...data, makerId: authorId },
-      include: { maker: { select: makerSelect } },
+    return this.db.$transaction(async (tx) => {
+      const setup = await tx.setup.create({
+        data: { ...data, makerId: authorId },
+        include: { maker: { select: makerSelect } },
+      });
+      await queueSetup(tx, setup);
+      return setup;
     });
   }
 
@@ -1267,12 +1275,16 @@ export class AdminService {
     }
 
     try {
-      const created = await this.db.communityGroup.create({
-        data: {
-          ...data,
-          ownerId,
-          members: { create: { userId: ownerId } },
-        },
+      const created = await this.db.$transaction(async (tx) => {
+        const group = await tx.communityGroup.create({
+          data: {
+            ...data,
+            ownerId,
+            members: { create: { userId: ownerId } },
+          },
+        });
+        await queueGroup(tx, group);
+        return group;
       });
       return this.getGroup(created.id);
     } catch (error) {

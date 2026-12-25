@@ -170,7 +170,6 @@ export class ProjectsController {
         slug: saved.slug,
         name: saved.name,
         tagline: saved.tagline,
-        description: saved.description,
       });
       return saved;
     });

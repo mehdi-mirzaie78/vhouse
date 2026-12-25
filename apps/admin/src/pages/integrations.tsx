@@ -9,10 +9,10 @@ import {
   Descriptions,
   Form,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
   Row,
-  Select,
   Space,
   Statistic,
   Switch,
@@ -25,9 +25,9 @@ import {
   CheckCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  HistoryOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SendOutlined,
 } from "@ant-design/icons";
 import { AdminPageHeader } from "../components/AdminPageHeader";
 import { extractErrorMessage, formatJalali, S } from "../i18n/fa";
@@ -53,6 +53,8 @@ interface IntegrationRow {
   enabled: boolean;
   hasToken: boolean;
   events: string[];
+  topics: Record<string, number>;
+  backfilledEvents: string[];
   counts: { queued: number; sending: number; sent: number; failed: number };
   deliveries: DeliveryRow[];
 }
@@ -61,15 +63,25 @@ interface IntegrationFormValues {
   name: string;
   target: string;
   botToken: string;
-  events: string[];
+  content: Record<string, { enabled?: boolean; topic?: number | null }>;
 }
 
 const eventLabels: Record<string, string> = {
-  "project.created": "پروژه‌های جدید",
-  "tool.published": "ابزارهای تازه تأییدشده",
-  "article.published": "مطالب تازه منتشرشدهٔ بلاگ",
+  "project.created": "پروژه‌ها",
+  "article.published": "بلاگ",
+  "story.published": "داستان‌ها و راهنماها",
+  "tool.published": "ابزارها",
+  "setup.created": "ستاپ‌ها",
+  "post.discussion": "گفتگوها",
+  "post.help": "درخواست کمک",
+  "post.update": "پیشرفت پروژه‌ها",
+  "group.created": "گروه‌ها",
 };
-const eventOptions = Object.entries(eventLabels).map(([value, label]) => ({ value, label }));
+const allEvents = Object.keys(eventLabels);
+
+function contentValues(events: string[], topics: Record<string, number>): IntegrationFormValues["content"] {
+  return Object.fromEntries(allEvents.map((event) => [event, { enabled: events.includes(event), topic: topics[event] ?? null }]));
+}
 
 const statusLabel: Record<DeliveryRow["status"], { text: string; color: string }> = {
   queued: { text: "در صف", color: "blue" },
@@ -99,71 +111,59 @@ export const IntegrationsPage = () => {
   const openCreate = () => {
     setEditing(null);
     form.resetFields();
+    form.setFieldsValue({ content: contentValues(allEvents, {}) });
     setModalOpen(true);
   };
 
   const openEdit = (row: IntegrationRow) => {
     setEditing(row);
     form.resetFields();
-    form.setFieldsValue({ name: row.name, target: row.target, botToken: "", events: row.events });
+    form.setFieldsValue({ name: row.name, target: row.target, botToken: "", content: contentValues(row.events, row.topics) });
     setModalOpen(true);
   };
 
   const saveIntegration = async () => {
-    const values = form.getFieldsValue();
-    const name = values.name?.trim();
-    const target = values.target?.trim();
-    const botToken = values.botToken?.trim();
-    const events = values.events ?? [];
-    const changes: Partial<IntegrationFormValues> = editing ? {
-      ...(name !== editing.name ? { name } : {}),
-      ...(target !== editing.target ? { target } : {}),
-      ...(botToken ? { botToken } : {}),
-      ...(events.length !== editing.events.length || events.some((event) => !editing.events.includes(event))
-        ? { events }
-        : {}),
-    } : {};
-    const changedFields = Object.keys(changes);
-    if (editing && changedFields.length === 0) {
-      setModalOpen(false);
-      return;
-    }
+    let values: IntegrationFormValues;
     try {
-      await form.validateFields(editing ? changedFields : undefined);
+      values = await form.validateFields();
     } catch {
       // Form.Item displays validation errors next to the affected input.
       return;
     }
+    const events = allEvents.filter((event) => values.content[event]?.enabled);
+    if (!events.length) {
+      message.error("حداقل یک نوع محتوا را روشن کنید.");
+      return;
+    }
+    const topics = Object.fromEntries(allEvents.flatMap((event) => {
+      const topic = values.content[event]?.topic;
+      // Topic IDs belong to one group, so IDs left over from the previous group are dropped.
+      const stale = editing && values.target.trim() !== editing.target && topic === editing.topics[event];
+      return topic && !stale ? [[event, topic]] : [];
+    }));
+    const botToken = values.botToken?.trim();
+    const payload = { name: values.name.trim(), target: values.target.trim(), events, topics, ...(botToken ? { botToken } : {}) };
     try {
-      if (editing) {
-        await customMutate({
-          url: endpoint(`/telegram/${editing.id}`),
-          method: "patch",
-          values: changes,
-        });
-      } else {
-        await customMutate({ url: endpoint("/telegram"), method: "post", values });
-      }
-      message.success(editing ? "تنظیمات کانال ذخیره شد." : "کانال تلگرام ثبت شد. حالا اتصال را بررسی و فعال کنید.");
+      await customMutate(editing
+        ? { url: endpoint(`/telegram/${editing.id}`), method: "patch", values: payload }
+        : { url: endpoint("/telegram"), method: "post", values: payload });
+      message.success(editing ? "تنظیمات گروه ذخیره شد." : "گروه ثبت شد. حالا ارسال خودکار را روشن کنید.");
       form.resetFields(["botToken"]);
       setModalOpen(false);
-      refresh();
     } catch (error) {
       message.error(extractErrorMessage(error));
     }
+    refresh();
   };
 
   const toggleIntegration = async (row: IntegrationRow, enabled: boolean) => {
     try {
-      const response = await customMutate({
+      await customMutate({
         url: endpoint(`/telegram/${row.id}`),
         method: "patch",
         values: { enabled },
       });
-      const queued = response.data?.queuedHistoricalCount ?? 0;
-      message.success(enabled
-        ? (queued ? `کانال فعال شد؛ ${queued} پروژه به صف اضافه شد.` : "کانال فعال شد.")
-        : "ارسال خودکار به این کانال متوقف شد.");
+      message.success(enabled ? "ارسال به گروه فعال شد. از این به بعد محتوای جدید ارسال می‌شود." : "ارسال خودکار به این گروه متوقف شد.");
       refresh();
     } catch (error) {
       message.error(extractErrorMessage(error));
@@ -177,24 +177,30 @@ export const IntegrationsPage = () => {
         method: "post",
         values: {},
       });
-      message.success(`اتصال تایید شد: ${response.data?.channel ?? row.target}`);
+      message.success(`اتصال تایید شد: ${response.data?.chat ?? row.target}`);
     } catch (error) {
       message.error(extractErrorMessage(error));
     }
   };
 
-  const syncProjects = async (row: IntegrationRow) => {
+  const createTopics = async (row: IntegrationRow) => {
     try {
-      const response = await customMutate({
-        url: endpoint(`/telegram/${row.id}/sync-projects`),
-        method: "post",
-        values: {},
-      });
-      message.success(`${response.data?.queued ?? 0} پروژه جدید یا ناموفق به صف اضافه شد.`);
-      refresh();
+      const response = await customMutate({ url: endpoint(`/telegram/${row.id}/topics`), method: "post", values: {} });
+      message.success(`${response.data?.created ?? 0} تاپیک در گروه ساخته شد.`);
     } catch (error) {
       message.error(extractErrorMessage(error));
     }
+    refresh();
+  };
+
+  const backfill = async (row: IntegrationRow) => {
+    try {
+      const response = await customMutate({ url: endpoint(`/telegram/${row.id}/backfill`), method: "post", values: {} });
+      message.success(`${response.data?.queued ?? 0} مورد قبلی به صف ارسال اضافه شد.`);
+    } catch (error) {
+      message.error(extractErrorMessage(error));
+    }
+    refresh();
   };
 
   const retryFailed = async (row: IntegrationRow) => {
@@ -214,7 +220,7 @@ export const IntegrationsPage = () => {
   const removeIntegration = async (row: IntegrationRow) => {
     try {
       await customMutate({ url: endpoint(`/telegram/${row.id}`), method: "delete", values: {} });
-      message.success("اتصال کانال حذف شد.");
+      message.success("اتصال گروه حذف شد.");
       refresh();
     } catch (error) {
       message.error(extractErrorMessage(error));
@@ -225,11 +231,11 @@ export const IntegrationsPage = () => {
     <div className="vh-page">
       <AdminPageHeader
         title={S.nav.integrations}
-        subtitle="انتخاب محتوایی که به هر کانال تلگرام ارسال می‌شود"
+        subtitle="ارسال خلاصهٔ محتوای جدید به تاپیک‌های گروه تلگرام"
         extra={(
           <Space>
             <Button icon={<ReloadOutlined />} onClick={refresh}>{S.common.refresh}</Button>
-            {canManage && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>ثبت کانال تلگرام</Button>}
+            {canManage && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>ثبت گروه تلگرام</Button>}
           </Space>
         )}
       />
@@ -238,15 +244,15 @@ export const IntegrationsPage = () => {
         type="info"
         showIcon
         icon={<ApiOutlined />}
-        message="برای اتصال، ربات را به کانال اضافه و ادمین کنید و اجازه انتشار پست بدهید. شناسه عددی کانال مثل ‎-100… یا نام عمومی مثل ‎@vhouseorg پذیرفته می‌شود."
-        description="توکن ربات در پایگاه داده رمزگذاری می‌شود."
+        message="قابلیت Topics گروه را روشن کنید و ربات را با اجازهٔ Manage Topics ادمین گروه کنید."
+        description="هر نوع محتوا به تاپیک خودش می‌رود. شناسهٔ تاپیکی را که خالی بماند، ربات خودش می‌سازد. تاپیک‌ها برای اعضا بسته می‌شوند تا گفتگو در General بماند. توکن ربات رمزگذاری‌شده ذخیره می‌شود."
         style={{ marginBottom: 16 }}
       />
 
       {!integrations.length && !integrationsQuery.isLoading ? (
         <Card>
-          <Typography.Paragraph>هنوز کانالی ثبت نشده است. کانال را ثبت کنید، اتصال را بررسی کنید و سپس فعالش کنید. اگر پروژه‌ها را انتخاب کنی، فعال‌سازی پروژه‌های موجود را هم به صف اضافه می‌کند.</Typography.Paragraph>
-          {canManage && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>ثبت کانال تلگرام</Button>}
+          <Typography.Paragraph>هنوز گروهی ثبت نشده است. گروه را ثبت کنید و ارسال خودکار را روشن کنید. محتوای قبلی فقط وقتی ارسال می‌شود که خودتان دکمه‌اش را بزنید.</Typography.Paragraph>
+          {canManage && <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>ثبت گروه تلگرام</Button>}
         </Card>
       ) : (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
@@ -271,8 +277,14 @@ export const IntegrationsPage = () => {
               <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3 }}>
                 <Descriptions.Item label="مقصد"><span dir="ltr">{row.target}</span></Descriptions.Item>
                 <Descriptions.Item label="توکن">{row.hasToken ? "ثبت شده و رمزگذاری‌شده" : "ثبت نشده"}</Descriptions.Item>
-                <Descriptions.Item label="رویدادها">{row.events.map((event) => <Tag key={event}>{eventLabels[event] ?? event}</Tag>)}</Descriptions.Item>
               </Descriptions>
+              <Space wrap style={{ marginTop: 8 }}>
+                {row.events.map((event) => (
+                  <Tag key={event} color={row.topics[event] ? "blue" : "orange"}>
+                    {eventLabels[event] ?? event}: {row.topics[event] ? <span dir="ltr">#{row.topics[event]}</span> : "بدون تاپیک"}
+                  </Tag>
+                ))}
+              </Space>
 
               <Row gutter={[12, 12]} style={{ marginBlock: 12 }}>
                 <Col xs={12} sm={6}><Statistic title="در صف" value={row.counts.queued} /></Col>
@@ -284,11 +296,22 @@ export const IntegrationsPage = () => {
               <Space wrap style={{ marginBottom: 12 }}>
                 <Button icon={<CheckCircleOutlined />} loading={isMutating} onClick={() => void verifyIntegration(row)}>بررسی دسترسی ربات</Button>
                 {canManage && <Button icon={<EditOutlined />} onClick={() => openEdit(row)}>ویرایش تنظیمات</Button>}
-                {canManage && row.enabled && row.events.includes("project.created") && <Button icon={<SendOutlined />} loading={isMutating} onClick={() => void syncProjects(row)}>همگام‌سازی پروژه‌های موجود</Button>}
+                {canManage && row.events.some((event) => !row.topics[event]) && (
+                  <Button icon={<PlusOutlined />} loading={isMutating} onClick={() => void createTopics(row)}>ساخت تاپیک‌های خالی</Button>
+                )}
+                {canManage && row.enabled && row.events.some((event) => !row.backfilledEvents.includes(event)) && (
+                  <Popconfirm
+                    title="محتوای قبلی یک بار به گروه ارسال شود؟"
+                    description={`شامل: ${row.events.filter((event) => !row.backfilledEvents.includes(event)).map((event) => eventLabels[event] ?? event).join("، ")}. بعد از آن فقط محتوای جدید ارسال می‌شود.`}
+                    onConfirm={() => void backfill(row)}
+                  >
+                    <Button icon={<HistoryOutlined />} loading={isMutating}>ارسال محتوای قبلی (فقط یک‌بار)</Button>
+                  </Popconfirm>
+                )}
                 {canManage && row.counts.failed > 0 && <Button onClick={() => void retryFailed(row)}>تلاش دوباره ناموفق‌ها</Button>}
                 {canManage && (
                   <Popconfirm title="این اتصال و گزارش ارسال‌هایش حذف شود؟" onConfirm={() => void removeIntegration(row)}>
-                    <Button danger icon={<DeleteOutlined />}>حذف کانال</Button>
+                    <Button danger icon={<DeleteOutlined />}>حذف گروه</Button>
                   </Popconfirm>
                 )}
               </Space>
@@ -319,27 +342,44 @@ export const IntegrationsPage = () => {
       )}
 
       <Modal
-        title={editing ? "ویرایش کانال تلگرام" : "ثبت کانال تلگرام"}
+        title={editing ? "ویرایش گروه تلگرام" : "ثبت گروه تلگرام"}
         open={modalOpen}
         onCancel={() => {
           form.resetFields(["botToken"]);
           setModalOpen(false);
         }}
         onOk={() => void saveIntegration()}
-        okText={editing ? "ذخیره" : "ثبت کانال"}
+        okText={editing ? "ذخیره" : "ثبت گروه"}
         cancelText={S.common.cancel}
         confirmLoading={isMutating}
         forceRender
       >
-        <Form<IntegrationFormValues> form={form} layout="vertical" initialValues={{ events: ["project.created"] }}>
+        <Form<IntegrationFormValues> form={form} layout="vertical">
           <Form.Item name="name" label="نام داخلی اتصال" rules={[{ required: true, whitespace: true, min: 2, max: 80 }]}>
-            <Input placeholder="کانال وی‌هاوس" />
+            <Input placeholder="گروه وی‌هاوس" />
           </Form.Item>
-          <Form.Item name="target" label="شناسه کانال" rules={[{ required: true }, { pattern: /^(-?\d{5,20}|@[A-Za-z0-9_]{5,32})$/, message: "شناسه عددی یا @username وارد کنید." }]}>
-            <Input dir="ltr" placeholder="@vhouseorg یا -1001234567890" />
+          <Form.Item name="target" label="شناسه گروه" rules={[{ required: true }, { pattern: /^(-?\d{5,20}|@[A-Za-z0-9_]{5,32})$/, message: "شناسه عددی یا @username وارد کنید." }]}>
+            <Input dir="ltr" placeholder="-1001234567890 یا @vhousegroup" />
           </Form.Item>
-          <Form.Item name="events" label="محتوای ارسالی" rules={[{ type: "array", required: true, min: 1, message: "حداقل یک نوع محتوا انتخاب کنید." }]}>
-            <Select mode="multiple" options={eventOptions} />
+          <Form.Item label="محتوا و شناسهٔ تاپیک" extra="شناسهٔ خالی یعنی ربات خودش تاپیک را بسازد. با تغییر گروه، شناسه‌های قبلی کنار گذاشته می‌شوند." style={{ marginBottom: 16 }}>
+            {allEvents.map((event) => (
+              <Row key={event} align="middle" gutter={12} style={{ marginBottom: 8 }}>
+                <Col flex="56px">
+                  <Form.Item name={["content", event, "enabled"]} valuePropName="checked" noStyle>
+                    <Switch size="small" aria-label={eventLabels[event]} />
+                  </Form.Item>
+                </Col>
+                <Col flex="auto">{eventLabels[event]}</Col>
+                <Col flex="170px">
+                  <Form.Item name={["content", event, "topic"]} noStyle>
+                    <InputNumber
+                      min={1} max={2147483647} precision={0} controls={false} dir="ltr" style={{ width: "100%" }}
+                      placeholder="خودکار" aria-label={`شناسهٔ تاپیک ${eventLabels[event]}`}
+                    />
+                  </Form.Item>
+                </Col>
+              </Row>
+            ))}
           </Form.Item>
           <Form.Item
             name="botToken"

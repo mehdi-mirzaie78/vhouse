@@ -171,6 +171,10 @@ model IntegrationDestination {
   encryptedSecret String
   enabled        Boolean  @default(false)
   events         Json     @default("[\"project.created\"]")
+  /// Telegram forum topic ID for each event.
+  topics         Json     @default(dbgenerated("'{}'"))
+  /// Events whose existing content was already queued once.
+  backfilledEvents Json   @default("[]")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deliveries     IntegrationDelivery[]

@@ -20,7 +20,7 @@ import {
   Req,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import type { Prisma } from "./generated/prisma/client";
+import type { PostKind, Prisma } from "./generated/prisma/client";
 import type { Request } from "express";
 import { z } from "zod";
 import { Database } from "./database";
@@ -28,29 +28,44 @@ import { RbacService } from "./rbac";
 import { read } from "./validation";
 
 const TELEGRAM_PROVIDER = "telegram";
-const PROJECT_CREATED = "project.created";
-const eventSchema = z.enum([PROJECT_CREATED, "tool.published", "article.published"]);
-type ContentEvent = z.infer<typeof eventSchema>;
-const subscriptions = z.array(eventSchema).min(1).max(eventSchema.options.length)
+/** Each kind of content has its own forum topic. `path` is the public page and `topic` names an automatically created topic. */
+const contentTypes = {
+  "project.created": { path: "projects", topic: "🚀 پروژه‌ها" },
+  "article.published": { path: "blog", topic: "📝 بلاگ" },
+  "story.published": { path: "stories", topic: "📚 داستان‌ها و راهنماها" },
+  "tool.published": { path: "tools", topic: "🧰 ابزارها" },
+  "setup.created": { path: "setups", topic: "⚙️ ستاپ‌ها" },
+  "post.discussion": { path: "community/posts", topic: "💬 گفتگوها" },
+  "post.help": { path: "community/posts", topic: "🙋 درخواست کمک" },
+  "post.update": { path: "community/posts", topic: "📈 پیشرفت پروژه‌ها" },
+  "group.created": { path: "groups", topic: "👥 گروه‌ها" },
+} as const;
+type ContentEvent = keyof typeof contentTypes;
+const contentEvents = Object.keys(contentTypes) as [ContentEvent, ...ContentEvent[]];
+const eventSchema = z.enum(contentEvents);
+const subscriptions = z.array(eventSchema).min(1).max(contentEvents.length)
   .transform((events) => [...new Set(events)]);
-const contentPaths = {
-  "project.created": "projects",
-  "tool.published": "tools",
-  "article.published": "blog",
-} satisfies Record<ContentEvent, string>;
+const topicId = z.number().int().positive().max(2_147_483_647);
+const topicIds = z.partialRecord(eventSchema, topicId);
+type TopicIds = z.infer<typeof topicIds>;
+const postKinds = { "post.discussion": "discussion", "post.help": "help", "post.update": "update" } as const;
 const MAX_DELIVERY_ATTEMPTS = 8;
+// Group messages stay short; the link opens the full page.
+const MAX_NAME = 100;
+const MAX_TAGLINE = 160;
 
 const telegramToken = z.string().trim().min(20).max(200).regex(/^\d+:[A-Za-z0-9_-]+$/, "توکن ربات تلگرام معتبر نیست.");
 const telegramTarget = z.string().trim().min(1).max(100).refine(
   (value) => /^-?\d{5,20}$/.test(value) || /^@[A-Za-z0-9_]{5,32}$/.test(value),
-  "شناسه کانال را به شکل عددی یا @username وارد کنید.",
+  "شناسه گروه را به شکل عددی یا @username وارد کنید.",
 );
 
 const createTelegramSchema = z.object({
   name: z.string().trim().min(2).max(80),
   target: telegramTarget,
   botToken: telegramToken,
-  events: subscriptions.default([PROJECT_CREATED]),
+  events: subscriptions.default([...contentEvents]),
+  topics: topicIds.default({}),
 });
 
 const updateTelegramSchema = z.object({
@@ -59,36 +74,26 @@ const updateTelegramSchema = z.object({
   botToken: telegramToken.optional(),
   enabled: z.boolean().optional(),
   events: subscriptions.optional(),
+  topics: topicIds.optional(),
 }).refine((value) => Object.values(value).some((item) => item !== undefined), {
   error: "حداقل یک فیلد برای ویرایش اتصال وارد کنید.",
 });
 
-type IntegrationDb = Pick<Prisma.TransactionClient, "integrationDestination" | "integrationDelivery" | "project" | "tool" | "article">;
+type IntegrationDb = Pick<Prisma.TransactionClient, "integrationDestination" | "integrationDelivery" | "project" | "tool" | "article" | "setup" | "post" | "communityGroup">;
 
 interface ContentPayload {
   slug: string;
   name: string;
   tagline: string;
-  description?: string;
-  details?: Array<{ label: string; value: string }>;
 }
 
-function configuredEvents(value: Prisma.JsonValue): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+function configuredEvents(value: Prisma.JsonValue): ContentEvent[] {
+  return Array.isArray(value) ? contentEvents.filter((event) => value.includes(event)) : [];
 }
 
-function projectPayload(project: {
-  slug: string;
-  name: string;
-  tagline: string;
-  description: string;
-}): ContentPayload {
-  return {
-    slug: project.slug,
-    name: project.name,
-    tagline: project.tagline,
-    description: project.description,
-  };
+function configuredTopics(value: Prisma.JsonValue): TopicIds {
+  const parsed = topicIds.safeParse(value);
+  return parsed.success ? parsed.data : {};
 }
 
 export async function queueContent(db: IntegrationDb, event: ContentEvent, entityId: string, payload: ContentPayload) {
@@ -115,12 +120,70 @@ export async function queuePublishedTool(db: IntegrationDb, tool: {
 }
 
 export async function queuePublishedArticle(db: IntegrationDb, article: {
-  id: string; published: boolean; slug: string; title: string; summary: string;
+  id: string; kind: string; published: boolean; slug: string; title: string; summary: string;
 }) {
   if (!article.published) return;
-  await queueContent(db, "article.published", article.id, {
+  await queueContent(db, article.kind === "blog" ? "article.published" : "story.published", article.id, {
     slug: article.slug, name: article.title, tagline: article.summary,
   });
+}
+
+export async function queueSetup(db: IntegrationDb, setup: { id: string; title: string; summary: string }) {
+  await queueContent(db, "setup.created", setup.id, { slug: setup.id, name: setup.title, tagline: setup.summary });
+}
+
+/** Hidden posts and posts inside a member group stay on the site. */
+export async function queuePost(db: IntegrationDb, post: {
+  id: string; kind: PostKind; title: string; body: string; hidden: boolean; groupId: string | null;
+}) {
+  if (post.hidden || post.groupId) return;
+  await queueContent(db, `post.${post.kind}`, post.id, {
+    slug: post.id, name: post.title, tagline: clip(post.body, MAX_TAGLINE),
+  });
+}
+
+export async function queueGroup(db: IntegrationDb, group: { id: string; slug: string; name: string; description: string }) {
+  await queueContent(db, "group.created", group.id, {
+    slug: group.slug, name: group.name, tagline: clip(group.description, MAX_TAGLINE),
+  });
+}
+
+/** Content that already existed before the integration, oldest first. */
+async function loadHistory(db: IntegrationDb, event: ContentEvent): Promise<Array<{ id: string } & ContentPayload>> {
+  const orderBy = { createdAt: "asc" } as const;
+  switch (event) {
+    case "project.created":
+      return db.project.findMany({ orderBy, select: { id: true, slug: true, name: true, tagline: true } });
+    case "tool.published":
+      // The imported directory holds thousands of tools and never notifies Telegram.
+      return db.tool.findMany({
+        where: { status: "approved", source: "community" }, orderBy, select: { id: true, slug: true, name: true, tagline: true },
+      });
+    case "article.published":
+    case "story.published": {
+      const rows = await db.article.findMany({
+        where: { published: true, kind: event === "article.published" ? "blog" : { not: "blog" } },
+        orderBy, select: { id: true, slug: true, title: true, summary: true },
+      });
+      return rows.map((row) => ({ id: row.id, slug: row.slug, name: row.title, tagline: row.summary }));
+    }
+    case "setup.created": {
+      const rows = await db.setup.findMany({ orderBy, select: { id: true, title: true, summary: true } });
+      return rows.map((row) => ({ id: row.id, slug: row.id, name: row.title, tagline: row.summary }));
+    }
+    case "group.created": {
+      const rows = await db.communityGroup.findMany({ orderBy, select: { id: true, slug: true, name: true, description: true } });
+      return rows.map((row) => ({ id: row.id, slug: row.slug, name: row.name, tagline: clip(row.description, MAX_TAGLINE) }));
+    }
+    case "post.discussion":
+    case "post.help":
+    case "post.update": {
+      const rows = await db.post.findMany({
+        where: { kind: postKinds[event], hidden: false, groupId: null }, orderBy, select: { id: true, title: true, body: true },
+      });
+      return rows.map((row) => ({ id: row.id, slug: row.id, name: row.title, tagline: clip(row.body, MAX_TAGLINE) }));
+    }
+  }
 }
 
 @Injectable()
@@ -131,7 +194,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   constructor(@Inject(Database) private readonly db: Database) {}
 
   onModuleInit() {
-    // Keep a conservative pace for Telegram's per-channel broadcast limits.
+    // Keep a conservative pace for Telegram's limit of 20 messages per minute in a group.
     this.timer = setInterval(() => void this.processBatch(), 3_500);
     this.timer.unref();
     void this.processBatch();
@@ -168,6 +231,8 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         enabled: integration.enabled,
         hasToken: Boolean(integration.encryptedSecret),
         events: configuredEvents(integration.events),
+        topics: configuredTopics(integration.topics),
+        backfilledEvents: configuredEvents(integration.backfilledEvents),
         createdAt: integration.createdAt,
         updatedAt: integration.updatedAt,
         counts: { queued, sending, sent, failed },
@@ -190,6 +255,7 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
         target: input.target,
         encryptedSecret: encryptSecret(input.botToken),
         events: input.events,
+        topics: input.topics,
         enabled: false,
       },
     });
@@ -205,61 +271,96 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     const targetChanged = target !== existing.target;
     const enabled = input.enabled ?? existing.enabled;
 
-    if (enabled && (input.enabled === true && !existing.enabled || secretChanged || targetChanged)) {
+    // Topic IDs belong to one group, so a new group starts with only the IDs sent with it.
+    const topics = input.topics ?? (targetChanged ? {} : configuredTopics(existing.topics));
+    const events = input.events ?? configuredEvents(existing.events);
+
+    if (enabled && (!existing.enabled || secretChanged || targetChanged)) {
       await verifyTelegram(target, decryptSecret(secret));
     }
 
-    return this.db.$transaction(async (tx) => {
+    const saved = await this.db.$transaction(async (tx) => {
       const updated = await tx.integrationDestination.update({
         where: { id, updatedAt: existing.updatedAt },
         data: {
           ...(input.name !== undefined ? { name: input.name } : {}),
-          ...(input.target !== undefined ? { target: input.target } : {}),
           ...(secretChanged ? { encryptedSecret: secret } : {}),
-          ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
-          ...(input.events !== undefined ? { events: input.events } : {}),
+          target, topics, events,
+          enabled: enabled && existing.enabled,
+          ...(targetChanged ? { backfilledEvents: [] } : {}),
         },
       });
+      await tx.integrationDelivery.deleteMany({
+        where: targetChanged
+          ? { integrationId: id }
+          : { integrationId: id, event: { notIn: events }, status: { in: ["queued", "failed"] } },
+      });
+      return updated;
+    }).catch(rethrowConflict);
 
-      if (input.events) {
-        await tx.integrationDelivery.deleteMany({
-          where: { integrationId: id, event: { notIn: input.events }, status: { in: ["queued", "failed"] } },
-        });
-      }
-      let queuedHistoricalCount = 0;
-      if (targetChanged) {
-        await tx.integrationDelivery.deleteMany({ where: { integrationId: id } });
-        if (enabled) queuedHistoricalCount = await this.enqueueHistory(tx, updated.id);
-      } else if (enabled && !existing.enabled) {
-        queuedHistoricalCount = await this.enqueueHistory(tx, updated.id);
-      }
-      return { id: updated.id, name: updated.name, target: updated.target, enabled: updated.enabled, hasToken: true, queuedHistoricalCount };
-    }, { timeout: 60_000 }).catch((error: unknown) => {
-      if (error && typeof error === "object" && "code" in error && error.code === "P2025") {
-        throw new ConflictException("تنظیمات کانال تغییر کرده است. صفحه را تازه و دوباره تلاش کنید.");
-      }
-      throw error;
-    });
+    if (enabled) {
+      await this.prepareTopics(id);
+      if (!existing.enabled) await this.db.integrationDestination.update({ where: { id }, data: { enabled: true } });
+    }
+    return { id, name: saved.name, target: saved.target, enabled, hasToken: true };
+  }
+
+  /**
+   * Create a forum topic for each selected event without one, saving each ID immediately so a retry never duplicates it.
+   * Then close every topic, so members chat in General and only the bot and topic admins post here.
+   */
+  async prepareTopics(id: string) {
+    const integration = await this.getTelegram(id);
+    const topics = configuredTopics(integration.topics);
+    const missing = configuredEvents(integration.events).filter((event) => !topics[event]);
+    const token = decryptSecret(integration.encryptedSecret);
+    await verifyTelegram(integration.target, token, true);
+    for (const event of missing) {
+      const topic = await telegramRequest(token, "createForumTopic", {
+        chat_id: integration.target, name: contentTypes[event].topic,
+      });
+      topics[event] = topicId.parse(topic.message_thread_id);
+      await this.db.integrationDestination.update({ where: { id }, data: { topics } });
+    }
+    for (const topic of new Set(Object.values(topics))) {
+      await telegramRequest(token, "closeForumTopic", { chat_id: integration.target, message_thread_id: topic });
+    }
+    return { created: missing.length, topics };
   }
 
   async verify(id: string) {
     const integration = await this.getTelegram(id);
     const result = await verifyTelegram(integration.target, decryptSecret(integration.encryptedSecret));
-    return { ok: true, channel: result.title ?? result.username ?? integration.target, type: result.type };
+    return { ok: true, chat: result.title ?? result.username ?? integration.target, type: result.type };
   }
 
-  async syncProjects(id: string) {
+  /** Queue the content that already exists, once for each event. Later content is queued as it is published. */
+  async backfill(id: string) {
     const integration = await this.getTelegram(id);
-    if (!integration.enabled || !configuredEvents(integration.events).includes(PROJECT_CREATED)) {
-      throw new BadRequestException("برای همگام‌سازی پروژه‌ها، کانال و ارسال پروژه را فعال کنید.");
-    }
+    if (!integration.enabled) throw new BadRequestException("اول ارسال به گروه را فعال کنید.");
+    const done = configuredEvents(integration.backfilledEvents);
+    const pending = configuredEvents(integration.events).filter((event) => !done.includes(event));
+    if (!pending.length) throw new BadRequestException("محتوای قبلی یک بار ارسال شده است. از این به بعد فقط محتوای جدید ارسال می‌شود.");
     const queued = await this.db.$transaction(async (tx) => {
-      await tx.integrationDelivery.updateMany({
-        where: { integrationId: id, event: PROJECT_CREATED, status: "failed" },
-        data: { status: "queued", attempts: 0, lastError: null, nextAttemptAt: new Date() },
+      await tx.integrationDestination.update({
+        where: { id, updatedAt: integration.updatedAt },
+        data: { backfilledEvents: [...done, ...pending] },
       });
-      return this.enqueueHistory(tx, id);
-    }, { timeout: 60_000 });
+      const start = Date.now();
+      let count = 0;
+      for (const event of pending) {
+        const existing = await tx.integrationDelivery.findMany({ where: { integrationId: id, event }, select: { entityId: true } });
+        const known = new Set(existing.map(({ entityId }) => entityId));
+        const rows = (await loadHistory(tx, event)).filter((row) => !known.has(row.id));
+        await tx.integrationDelivery.createMany({
+          // Increasing timestamps keep the queue in the order of the content.
+          data: rows.map(({ id: entityId, ...payload }) => ({
+            integrationId: id, event, entityId, payload: { ...payload }, createdAt: new Date(start + count++),
+          })),
+        });
+      }
+      return count;
+    }, { timeout: 60_000 }).catch(rethrowConflict);
     return { queued };
   }
 
@@ -270,76 +371,6 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
       data: { status: "queued", attempts: 0, lastError: null, nextAttemptAt: new Date() },
     });
     return { queued: result.count };
-  }
-
-  async replaceSentProjects(id: string, expectedTarget: string, sentBefore: Date) {
-    const integration = await this.getTelegram(id);
-    if (integration.target !== expectedTarget || !integration.enabled ||
-        !configuredEvents(integration.events).includes(PROJECT_CREATED)) {
-      throw new BadRequestException("کانال مورد نظر برای ارسال پروژه فعال نیست.");
-    }
-    const deliveries = await this.db.integrationDelivery.findMany({
-      where: { integrationId: id, event: PROJECT_CREATED, status: "sent", sentAt: { lte: sentBefore } },
-      select: { id: true, externalId: true, sentAt: true },
-      orderBy: { sentAt: "asc" },
-    });
-    const batches = deliveries.map((row) => {
-      const ids = row.externalId?.split(",").filter(Boolean).map(Number);
-      if (!ids?.length || ids.some((value) => !Number.isSafeInteger(value) || value <= 0) ||
-          !row.sentAt || Date.now() - row.sentAt.getTime() >= 48 * 60 * 60_000) {
-        throw new BadRequestException("حداقل یک ارسال قدیمی شناسهٔ معتبر ندارد یا خارج از مهلت حذف تلگرام است.");
-      }
-      return { deliveryId: row.id, ids };
-    });
-    const token = decryptSecret(integration.encryptedSecret);
-    let queued = 0;
-    // Telegram accepts up to 100 IDs per request. Each project normally has up to six images.
-    let batch: typeof batches = [];
-    let size = 0;
-    const replaceBatch = async () => {
-      if (!batch.length) return;
-      const deleted = await telegramRequest<boolean>(token, "deleteMessages", {
-        chat_id: expectedTarget, message_ids: batch.flatMap(({ ids }) => ids),
-      });
-      if (!deleted) throw new BadGatewayException("تلگرام حذف پیام‌های قبلی را تأیید نکرد.");
-      const result = await this.db.integrationDelivery.updateMany({
-        where: { id: { in: batch.map(({ deliveryId }) => deliveryId) }, status: "sent", sentAt: { lte: sentBefore } },
-        data: { status: "queued", attempts: 0, externalId: null, sentAt: null, lastError: null, nextAttemptAt: new Date() },
-      });
-      queued += result.count;
-      batch = [];
-      size = 0;
-    };
-    for (const row of batches) {
-      if (size + row.ids.length > 100) await replaceBatch();
-      batch.push(row);
-      size += row.ids.length;
-    }
-    await replaceBatch();
-    return { queued };
-  }
-
-  async refreshSentContentText(id: string, expectedTarget: string, event: ContentEvent, entityId: string, hasCaption: boolean) {
-    const integration = await this.getTelegram(id);
-    if (integration.target !== expectedTarget) throw new BadRequestException("مقصد تلگرام تغییر کرده است.");
-    const delivery = await this.db.integrationDelivery.findUnique({
-      where: { integrationId_event_entityId: { integrationId: id, event, entityId } },
-      select: { status: true, externalId: true },
-    });
-    const content = await this.loadContent(event, entityId);
-    // The first message in a project album carries the caption.
-    const firstId = delivery?.externalId?.split(",")[0];
-    const messageId = Number(firstId);
-    if (!content || delivery?.status !== "sent" || !Number.isSafeInteger(messageId) || messageId <= 0) {
-      throw new BadRequestException("پیام قابل ویرایش پیدا نشد.");
-    }
-
-    const token = decryptSecret(integration.encryptedSecret);
-    const text = formatContentMessage(event, content.data, hasCaption);
-    return telegramRequest(token, hasCaption ? "editMessageCaption" : "editMessageText", {
-      chat_id: expectedTarget, message_id: messageId, parse_mode: "HTML",
-      ...(hasCaption ? { caption: text } : { text, link_preview_options: { is_disabled: true } }),
-    });
   }
 
   async remove(id: string) {
@@ -355,97 +386,49 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async enqueueHistory(db: IntegrationDb, integrationId: string) {
-    const integration = await db.integrationDestination.findUnique({ where: { id: integrationId }, select: { events: true } });
-    if (!integration || !configuredEvents(integration.events).includes(PROJECT_CREATED)) return 0;
-    let queued = 0;
-    let cursor: string | undefined;
-    while (true) {
-      const projects = await db.project.findMany({
-        take: 500,
-        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-        orderBy: { id: "asc" },
-      });
-      if (!projects.length) break;
-      const existing = await db.integrationDelivery.findMany({
-        where: { integrationId, event: PROJECT_CREATED, entityId: { in: projects.map(({ id }) => id) } },
-        select: { entityId: true },
-      });
-      const existingIds = new Set(existing.map(({ entityId }) => entityId));
-      const missing = projects.filter((project) => !existingIds.has(project.id));
-      for (const project of missing) {
-        await db.integrationDelivery.upsert({
-          where: { integrationId_event_entityId: { integrationId, event: PROJECT_CREATED, entityId: project.id } },
-          create: {
-            integrationId,
-            event: PROJECT_CREATED,
-            entityId: project.id,
-            payload: { ...projectPayload(project) },
+  /** Load the current content, or null when it is gone or no longer public. */
+  private async loadContent(event: ContentEvent, id: string): Promise<{ data: ContentPayload; image?: TelegramImage | null } | null> {
+    const image = { select: { data: true, mimeType: true } } as const;
+    switch (event) {
+      case "project.created": {
+        const project = await this.db.project.findUnique({
+          where: { id },
+          select: {
+            slug: true, name: true, tagline: true,
+            images: { orderBy: [{ position: "asc" }, { id: "asc" }], take: 1, ...image },
           },
-          update: {},
         });
+        return project && { data: project, image: project.images[0] };
       }
-      queued += missing.length;
-      cursor = projects[projects.length - 1]?.id;
-      if (projects.length < 500) break;
+      case "tool.published": {
+        const tool = await this.db.tool.findUnique({
+          where: { id, status: "approved" }, select: { slug: true, name: true, tagline: true, cover: image },
+        });
+        return tool && { data: tool, image: tool.cover };
+      }
+      case "article.published":
+      case "story.published": {
+        const article = await this.db.article.findUnique({
+          where: { id, published: true, kind: event === "article.published" ? "blog" : { not: "blog" } },
+          select: { slug: true, title: true, summary: true, cover: image },
+        });
+        return article && { data: { slug: article.slug, name: article.title, tagline: article.summary }, image: article.cover };
+      }
+      case "setup.created": {
+        const setup = await this.db.setup.findUnique({ where: { id }, select: { title: true, summary: true } });
+        return setup && { data: { slug: id, name: setup.title, tagline: setup.summary } };
+      }
+      case "group.created": {
+        const group = await this.db.communityGroup.findUnique({ where: { id }, select: { slug: true, name: true, description: true } });
+        return group && { data: { slug: group.slug, name: group.name, tagline: group.description } };
+      }
+      case "post.discussion":
+      case "post.help":
+      case "post.update": {
+        const post = await this.db.post.findUnique({ where: { id, hidden: false, groupId: null }, select: { title: true, body: true } });
+        return post && { data: { slug: id, name: post.title, tagline: post.body } };
+      }
     }
-    return queued;
-  }
-
-  private async loadContent(event: ContentEvent, id: string): Promise<{ data: ContentPayload; images: TelegramImage[] } | null> {
-    if (event === "project.created") {
-      const project = await this.db.project.findUnique({
-        where: { id },
-        select: {
-          slug: true, name: true, tagline: true, description: true,
-          images: {
-            orderBy: [{ position: "asc" }, { id: "asc" }],
-            select: { data: true, mimeType: true },
-          },
-        },
-      });
-      return project ? { data: projectPayload(project), images: project.images } : null;
-    }
-
-    if (event === "tool.published") {
-      const tool = await this.db.tool.findUnique({
-        where: { id, status: "approved" },
-        select: {
-          slug: true, name: true, tagline: true, description: true,
-          worksFromIran: true, iranPayment: true, persianSupport: true,
-          cover: { select: { data: true, mimeType: true } },
-        },
-      });
-      if (!tool) return null;
-      return {
-        data: {
-          slug: tool.slug, name: tool.name, tagline: tool.tagline, description: tool.description,
-          details: [
-            { label: "دسترسی از ایران", value: yesNoLabels[tool.worksFromIran] ?? "" },
-            { label: "پرداخت از ایران", value: yesNoLabels[tool.iranPayment] ?? "" },
-            { label: "پشتیبانی فارسی", value: yesNoLabels[tool.persianSupport] ?? "" },
-          ],
-        },
-        images: tool.cover ? [tool.cover] : [],
-      };
-    }
-
-    const article = await this.db.article.findUnique({
-      where: { id, published: true },
-      select: {
-        slug: true, title: true, summary: true, premium: true,
-        cover: { select: { data: true, mimeType: true } },
-      },
-    });
-    return article ? {
-      data: {
-        slug: article.slug, name: article.title, tagline: article.summary,
-        details: [
-          ...(article.premium ? [{ label: "دسترسی", value: "ویژهٔ اعضای پلاس" }] : []),
-        ],
-      },
-      images: article.cover ? [article.cover] : [],
-    } : null;
   }
 
   private async processBatch() {
@@ -493,10 +476,12 @@ export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
             });
             continue;
           }
-          const messageIds = await sendTelegramContent(token, candidate.integration.target, event, content.data, content.images);
+          const topic = configuredTopics(candidate.integration.topics)[event];
+          if (!topic) throw new BadRequestException("برای این نوع محتوا تاپیکی تنظیم نشده است.");
+          const messageId = await sendTelegramContent(token, candidate.integration.target, topic, event, content.data, content.image);
           await this.db.integrationDelivery.updateMany({
             where: { id: candidate.id, status: "sending", attempts: candidate.attempts + 1 },
-            data: { status: "sent", externalId: messageIds.join(","), sentAt: new Date(), lastError: null },
+            data: { status: "sent", externalId: String(messageId), sentAt: new Date(), lastError: null },
           });
         } catch (error) {
           const message = error instanceof Error ? error.message : "خطای نامشخص در ارسال پیام.";
@@ -534,31 +519,26 @@ function telegramSiteOrigin() {
     : origin.origin;
 }
 
-const yesNoLabels: Record<string, string> = { yes: "دارد", no: "ندارد" };
+function clip(value: string, limit: number) {
+  const text = value.replace(/[\s\u0000-\u001F]+/g, " ").trim();
+  const characters = [...text];
+  return characters.length > limit ? `${characters.slice(0, limit - 1).join("").trimEnd()}…` : text;
+}
 
-function formatContentMessage(event: ContentEvent, content: ContentPayload, hasPhotos: boolean) {
-  const origin = telegramSiteOrigin();
-  const path = contentPaths[event];
-  const name = content.name.trim().slice(0, 120);
-  const tagline = content.tagline.trim().slice(0, event === "article.published" ? 600 : 200);
-  const description = content.description?.trim().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
-  const metadataLength = content.details?.reduce((total, { label, value }) =>
-    total + (value ? label.length + value.length + 3 : 0), 0) ?? 0;
-  const descriptionLimit = hasPhotos
-    ? Math.max(0, 1000 - name.length - tagline.length - metadataLength)
-    : 3100;
-  const summary = description && descriptionLimit > 0 && description.length > descriptionLimit
-    ? `${description.slice(0, descriptionLimit - 1).trimEnd()}…`
-    : descriptionLimit > 0 ? description : undefined;
-  const details = content.details?.filter(({ value }) => value).map(({ label, value }) =>
-    `<b>${escapeHtml(label)}:</b> ${escapeHtml(value)}`,
-  ).join("\n");
+function formatContentMessage(event: ContentEvent, content: ContentPayload) {
+  const url = `${telegramSiteOrigin()}/${contentTypes[event].path}/${encodeURIComponent(content.slug)}`;
   return [
-    link(name, `${origin}/${path}/${encodeURIComponent(content.slug)}`),
-    tagline && escapeHtml(tagline),
-    summary && escapeHtml(summary),
-    details,
+    `<b>${escapeHtml(clip(content.name, MAX_NAME))}</b>`,
+    escapeHtml(clip(content.tagline, MAX_TAGLINE)),
+    `🔗 ${link("مشاهده در وی‌هاوس", url)}`,
   ].filter(Boolean).join("\n\n");
+}
+
+function rethrowConflict(error: unknown): never {
+  if (error && typeof error === "object" && "code" in error && (error.code === "P2025" || error.code === "P2002")) {
+    throw new ConflictException("تنظیمات گروه تغییر کرده است. صفحه را تازه و دوباره تلاش کنید.");
+  }
+  throw error;
 }
 
 interface TelegramImage {
@@ -566,47 +546,22 @@ interface TelegramImage {
   mimeType: string;
 }
 
-async function sendTelegramContent(token: string, target: string, event: ContentEvent, content: ContentPayload, images: TelegramImage[]) {
-  const text = formatContentMessage(event, content, images.length > 0);
-  const messageIds: number[] = [];
-  if (!images.length) {
-    const result = await telegramRequest(token, "sendMessage", {
-      chat_id: target, text, parse_mode: "HTML", link_preview_options: { is_disabled: true },
-    });
-    return [telegramMessageId(result)];
+async function sendTelegramContent(
+  token: string, target: string, topic: number, event: ContentEvent, content: ContentPayload, image?: TelegramImage | null,
+) {
+  const text = formatContentMessage(event, content);
+  if (!image) {
+    return telegramMessageId(await telegramRequest(token, "sendMessage", {
+      chat_id: target, message_thread_id: topic, text, parse_mode: "HTML", link_preview_options: { is_disabled: true },
+    }));
   }
-
-  for (let start = 0; start < images.length; start += 10) {
-    const batch = images.slice(start, start + 10);
-    const form = new FormData();
-    form.set("chat_id", target);
-
-    if (batch.length === 1) {
-      attachImage(form, "photo", batch[0]);
-      if (start === 0) {
-        form.set("caption", text);
-        form.set("parse_mode", "HTML");
-      }
-      messageIds.push(telegramMessageId(await telegramRequest(token, "sendPhoto", form)));
-      continue;
-    }
-
-    const media = batch.map((image, index) => {
-      const key = `photo${index}`;
-      attachImage(form, key, image);
-      return {
-        type: "photo", media: `attach://${key}`,
-        ...(start === 0 && index === 0 ? { caption: text, parse_mode: "HTML" } : {}),
-      };
-    });
-    form.set("media", JSON.stringify(media));
-    const result = await telegramRequest<unknown>(token, "sendMediaGroup", form);
-    if (!Array.isArray(result) || result.length !== batch.length) {
-      throw new BadGatewayException("تلگرام شناسهٔ عکس‌های ارسال‌شده را برنگرداند.");
-    }
-    messageIds.push(...result.map(telegramMessageId));
-  }
-  return messageIds;
+  const form = new FormData();
+  form.set("chat_id", target);
+  form.set("message_thread_id", String(topic));
+  form.set("caption", text);
+  form.set("parse_mode", "HTML");
+  attachImage(form, "photo", image);
+  return telegramMessageId(await telegramRequest(token, "sendPhoto", form));
 }
 
 function attachImage(form: FormData, key: string, image: TelegramImage) {
@@ -672,32 +627,31 @@ async function telegramRequest<T = Record<string, unknown>>(token: string, metho
     }
     throw new BadGatewayException("سرور به Telegram Bot API دسترسی ندارد. اتصال شبکه یا پراکسی سرور را بررسی کنید.");
   }
-  const body = response.data as { ok?: boolean; result?: T } | null;
+  const body = response.data as { ok?: boolean; result?: T; description?: string } | null;
+  // The topic is already closed.
+  if (body?.description?.includes("TOPIC_NOT_MODIFIED")) return true as T;
   if (response.status !== 200 || !body?.ok || !body.result) {
-    if (response.status === 401) throw new BadRequestException("توکن ربات در تلگرام معتبر نیست. توکن تازه را در تنظیمات کانال ذخیره کنید.");
+    if (response.status === 401) throw new BadRequestException("توکن ربات در تلگرام معتبر نیست. توکن تازه را در تنظیمات گروه ذخیره کنید.");
     if (response.status === 403) throw new BadRequestException("تلگرام دسترسی ربات به مقصد را رد کرد. عضویت و مجوز ارسال ربات را بررسی کنید.");
-    if (response.status === 400) throw new BadRequestException("تلگرام درخواست را رد کرد. شناسهٔ مقصد و مجوزهای ربات را بررسی کنید.");
+    if (response.status === 400) throw new BadRequestException("تلگرام درخواست را رد کرد. شناسهٔ گروه، شناسهٔ تاپیک و مجوزهای ربات را بررسی کنید.");
     throw new BadGatewayException(`Telegram API پاسخ ${response.status} داد.`);
   }
   return body.result;
 }
 
-async function verifyTelegram(target: string, token: string) {
+async function verifyTelegram(target: string, token: string, manageTopics = false) {
   const bot = await telegramRequest(token, "getMe");
   const chat = await telegramRequest(token, "getChat", { chat_id: target });
-  if (chat.type !== "channel" && chat.type !== "supergroup") {
-    throw new BadRequestException("مقصد باید کانال یا سوپرگروه تلگرام باشد.");
+  if (chat.type !== "supergroup" || chat.is_forum !== true) {
+    throw new BadRequestException("مقصد باید گروهی باشد که قابلیت Topics آن روشن است. کانال پشتیبانی نمی‌شود.");
   }
   const member = await telegramRequest(token, "getChatMember", { chat_id: target, user_id: bot.id });
-  if (chat.type === "channel" && !["administrator", "creator"].includes(String(member.status))) {
-    throw new BadRequestException("ربات را در کانال ادمین کنید و اجازه ارسال پست بدهید.");
+  if (["left", "kicked"].includes(String(member.status)) ||
+      member.status === "restricted" && (member.is_member !== true || member.can_send_messages !== true)) {
+    throw new BadRequestException("ربات عضو این گروه نیست یا اجازهٔ ارسال پیام ندارد.");
   }
-  if (chat.type === "channel" && member.status === "administrator" && member.can_post_messages !== true) {
-    throw new BadRequestException("برای ربات اجازه انتشار پست در کانال را فعال کنید.");
-  }
-  if (chat.type === "supergroup" && (["left", "kicked"].includes(String(member.status)) ||
-      member.status === "restricted" && (member.is_member !== true || member.can_send_messages !== true))) {
-    throw new BadRequestException("ربات عضو این گروه نیست.");
+  if (manageTopics && member.status !== "creator" && !(member.status === "administrator" && member.can_manage_topics === true)) {
+    throw new BadRequestException("برای ساخت و بستن تاپیک‌ها، ربات را ادمین گروه کنید و اجازهٔ Manage Topics بدهید.");
   }
   return chat;
 }
@@ -733,10 +687,16 @@ export class IntegrationsController {
     return this.integrations.verify(id);
   }
 
-  @Post("telegram/:id/sync-projects")
-  async syncProjects(@Param("id") id: string, @Req() req: Request) {
+  @Post("telegram/:id/topics")
+  async createTopics(@Param("id") id: string, @Req() req: Request) {
     await this.rbac.requireAdmin(req, "integrations.manage");
-    return this.integrations.syncProjects(id);
+    return this.integrations.prepareTopics(id);
+  }
+
+  @Post("telegram/:id/backfill")
+  async backfill(@Param("id") id: string, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "integrations.manage");
+    return this.integrations.backfill(id);
   }
 
   @Post("telegram/:id/retry-failed")

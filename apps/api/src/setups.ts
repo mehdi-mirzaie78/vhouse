@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Auth } from "./auth";
 import { Database, makerSelect } from "./database";
 import { Prisma, SetupCategory } from "./generated/prisma/client";
+import { queueSetup } from "./integrations";
 import { isGitHubRepository, read, voteInput } from "./validation";
 
 const setupCategory = z.enum(SetupCategory);
@@ -145,11 +146,12 @@ export class SetupsController {
   @Post()
   async create(@Body() body: unknown, @Req() request: Request) {
     const user = await this.auth.require(request);
-    const setup = await this.database.setup.create({
-      data: { ...read(setupInput, body), makerId: user.id },
-      select: { id: true },
+    const data = { ...read(setupInput, body), makerId: user.id };
+    return this.database.$transaction(async (tx) => {
+      const setup = await tx.setup.create({ data, select: { id: true, title: true, summary: true } });
+      await queueSetup(tx, setup);
+      return { id: setup.id };
     });
-    return setup;
   }
 
   @Put(":id/vote")

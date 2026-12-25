@@ -206,7 +206,7 @@ export function registerAdminMcpTools(
       name: "admin_review_blog_submission",
       domain: "content",
       permission: "articles.moderate",
-      description: "Only on explicit reviewer instruction, publish the exact inspected revision or reject it with private feedback. Publication may notify configured Telegram channels. " + reviewSafety,
+      description: "Only on explicit reviewer instruction, publish the exact inspected revision or reject it with private feedback. Publication may notify the configured Telegram group. " + reviewSafety,
       inputSchema: z.strictObject({
         id: submissionId,
         revision: z.int().positive().describe("Exact revision returned by admin_get_blog_submission."),

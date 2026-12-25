@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Inject, NotFoundException, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { queueGroup } from './integrations';
 import type { Request, Response } from 'express';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -172,7 +173,7 @@ export class HubController {
   @Get('groups/:slug')
   async group(@Param('slug') slug: string, @Req() req: Request) { const u = await this.auth.current(req); const g = await this.db.communityGroup.findUnique({ where: { slug }, include: { owner: { select: makerSelect }, members: { include: { user: { select: makerSelect } } } } }); if (!g) throw new NotFoundException(); return { ...g, joined: g.members.some(m => m.userId === u?.id), members: g.members.map(m => m.user) }; }
   @Post('groups')
-  async createGroup(@Body() input: unknown, @Req() req: Request) { const u = await this.auth.require(req); const data = read(z.object({ slug, name: short, description: z.string().trim().min(8).max(1000), kind: z.enum(['topic', 'peer']), capacity: z.number().int().min(2).max(200).default(50) }), input); if (await this.db.communityGroup.findUnique({ where: { slug: data.slug } })) throw new BadRequestException('This group address is taken.'); return this.db.communityGroup.create({ data: { ...data, ownerId: u.id, members: { create: { userId: u.id } } } }); }
+  async createGroup(@Body() input: unknown, @Req() req: Request) { const u = await this.auth.require(req); const data = read(z.object({ slug, name: short, description: z.string().trim().min(8).max(1000), kind: z.enum(['topic', 'peer']), capacity: z.number().int().min(2).max(200).default(50) }), input); if (await this.db.communityGroup.findUnique({ where: { slug: data.slug } })) throw new BadRequestException('This group address is taken.'); return this.db.$transaction(async tx => { const group = await tx.communityGroup.create({ data: { ...data, ownerId: u.id, members: { create: { userId: u.id } } } }); await queueGroup(tx, group); return group; }); }
   @Put('groups/:slug/membership')
   async membership(@Param('slug') slug: string, @Body() input: unknown, @Req() req: Request) {
     const u = await this.auth.require(req); const { active } = read(z.object({ active: z.boolean() }), input);
