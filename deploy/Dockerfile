@@ -29,6 +29,8 @@ COPY apps/web apps/web
 # Releases require green CI for this exact commit, which includes the type check. Repeating it here
 # needs about 750 MB of extra memory on the production host.
 ENV API_ORIGIN=http://api:4000 NEXT_TELEMETRY_DISABLED=1 VHOUSE_SKIP_TYPECHECK=1
+# Winter decoration on the public site. Remove this line to turn it off (see apps/web/lib/season.ts).
+ENV NEXT_PUBLIC_VHOUSE_SEASON=christmas
 RUN bun run --cwd apps/web build
 
 FROM workspace AS api-dependencies
