@@ -314,6 +314,14 @@ export const PERMISSION_CATALOG: readonly PermissionDefinition[] = [
     label: "بررسی و تأیید ابزارها",
     description: "تأیید یا رد ابزارهایی که اعضا برای فهرست ثبت کرده‌اند",
   },
+  {
+    key: "tools.sync",
+    resource: "tools",
+    action: "manage",
+    domain: "content",
+    label: "همگام‌سازی فهرست ابزارها",
+    description: "اجرای دستی همگام‌سازی داده‌های عمومی فهرست ابزارها و مشاهدهٔ گزارش آن",
+  },
 
   {
     key: "groups.read",
@@ -750,7 +758,7 @@ export class RbacService implements OnModuleInit {
             update: {
               isSystem: true,
               ...(seed.key === "admin"
-                ? { permissions: [...new Set([...existingPermissions, "integrations.manage"])] as Prisma.InputJsonValue }
+                ? { permissions: [...new Set([...existingPermissions, "integrations.manage", "tools.sync"])] as Prisma.InputJsonValue }
                 : {}),
               ...(seed.key === "super_admin"
                 ? { permissions: seed.permissions as Prisma.InputJsonValue }

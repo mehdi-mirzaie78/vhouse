@@ -7,6 +7,8 @@ import { ProjectIcon } from "../feature/project-icon";
 import Link from "../ui/locale-link";
 import { useTranslator } from "../ui/locale-provider";
 import type { GlobeHandle } from "./orbit-globe";
+import { season } from "../../lib/season";
+import { FestiveSatellites, OrnamentCap } from "../season/christmas";
 import styles from "./home.module.css";
 
 const center = { x: 282, y: 202 };
@@ -239,6 +241,7 @@ export function Orbit({ projects }: { projects: Project[] }) {
       <canvas ref={canvasRef} className={styles.orbitCanvas} />
       <svg viewBox="0 0 560 404" fill="none" role="presentation" className={styles.orbitLayer}>
         <g strokeLinecap="round" strokeLinejoin="round">
+          {season ? <><OrnamentCap /><FestiveSatellites /></> : <>
           {/* Circuit sketch */}
           <g transform="translate(85 117)" stroke="#a98aff">
             <path d="M58 22h28l21 21" strokeDasharray="3 5" opacity=".65" />
@@ -262,6 +265,8 @@ export function Orbit({ projects }: { projects: Project[] }) {
             <path d="M32 18v9M12 1v-6m40 6v-6" />
             <path d="M32-5v-11m-4 4 4-4 4 4" stroke="#b4f1f4" />
           </g>
+
+          </>}
 
           {/* Idea trail and sparkles */}
           <g transform="translate(414 99)" stroke="#ffe2a2">

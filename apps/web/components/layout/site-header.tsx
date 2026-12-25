@@ -17,6 +17,8 @@ import { track } from "../../lib/product-events";
 import { MobileNavigation, tabRoutes } from "./mobile-navigation";
 import { NavigationMore } from "./navigation-more";
 import { AppBar } from "./app-bar";
+import { season } from "../../lib/season";
+import { FestiveToggle, HeaderLights } from "../season/christmas";
 
 const links = [
   { href: "/", label: "Home", icon: HouseIcon },
@@ -97,6 +99,7 @@ export function SiteHeader() {
               <button ref={searchTrigger} className="icon-button search-trigger" type="button" aria-label={t("Search")} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={() => setSearch(true)}>
                 <Search size={17} aria-hidden />
               </button>
+              {season && <FestiveToggle />}
               <ThemeSwitcher />
               <LanguageSwitcher />
             </div>
@@ -120,6 +123,7 @@ export function SiteHeader() {
             <Search size={18} aria-hidden /><span>{t("Search projects, builders and posts…")}</span>
           </button>
         </div>
+        {season && <HeaderLights />}
         {search && <CommandSearch trigger={searchTrigger} onClose={() => setSearch(false)} />}
       </header>
       {tabRoute && <MobileNavigation path={path} />}

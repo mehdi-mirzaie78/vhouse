@@ -1,14 +1,15 @@
 import { entries, paths } from "../lib/collections";
 import type { MetadataRoute } from "next";
 import { setupExamples } from "../lib/setup-examples";
-import { articlePath, publicContent, siteUrl, staticRoutes } from "../lib/site";
+import { articlePath, publicContent, publicTools, siteUrl, staticRoutes } from "../lib/site";
 
 export const dynamic = "force-dynamic";
 
 const date = (value?: string) => (value && !Number.isNaN(Date.parse(value)) ? new Date(value) : undefined);
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [projects, makers, posts, articles, setups, tools] = await publicContent();
+  const [projects, makers, posts, articles, setups] = await publicContent();
+  const tools = await publicTools();
   const now = new Date();
   const existing = new Set([...projects.map(p => "/projects/" + p.slug), ...makers.map(m => "/builders/" + m.handle), ...tools.map(t => "/tools/" + t.slug)]);
   return [

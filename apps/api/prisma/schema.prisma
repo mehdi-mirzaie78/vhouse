@@ -70,6 +70,7 @@ model User {
   setupVotes   SetupVote[]
   tools        Tool[]
   toolVotes    ToolVote[]
+  toolSaves    ToolSave[]
   postVotes PostVote[]
   replyVotes ReplyVote[]
   following Follow[] @relation("following")
@@ -314,42 +315,181 @@ model SetupVote {
   @@index([userId])
 }
 
-enum ToolCategory {
-  ide
-  ide_plugin
-  cli
-  app_builder
-  agent
-  code_review
-  other
-}
-
 model Tool {
-  cover ContentCover?
-  id             String       @id @default(cuid())
-  slug           String       @unique
-  name           String
-  tagline        String
-  description    String
-  website        String
-  category       ToolCategory
-  tags           Json         @default("[]")
-  pricing        String
-  worksFromIran  String       @default("unknown")
-  iranPayment    String       @default("unknown")
-  persianSupport String       @default("unknown")
-  catalogId      String?
-  status         String       @default("pending")
-  voteCount      Int          @default(0)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
-  submitterId    String
-  submitter      User         @relation(fields: [submitterId], references: [id], onDelete: Cascade)
-  votes          ToolVote[]
+  cover                  ContentCover?
+  id                     String       @id @default(cuid())
+  slug                   String       @unique
+  name                   String
+  tagline                String
+  description            String
+  summary                String       @default("")
+  website                String
+  category               String
+  tags                   Json         @default("[]")
+  sourceTags             Json         @default("[]")
+  pricing                String
+  worksFromIran          String       @default("unknown")
+  iranPayment            String       @default("unknown")
+  persianSupport         String       @default("unknown")
+  catalogId              String?
+  status                 String       @default("pending")
+  voteCount              Int          @default(0)
+  saveCount              Int          @default(0)
+  viewCount              Int          @default(0)
+  source                 String       @default("community")
+  sourceId               String?
+  sourceSlug             String?
+  sourceUrl              String?
+  sourceRefUrl           String?
+  sourceWebsiteUrl       String?
+  domain                 String?
+  company                String?
+  companySlug            String?
+  companyCountry         String?
+  task                   String       @default("")
+  taskSlug               String       @default("")
+  taskPath               Json         @default("[]")
+  pricingModel           String       @default("")
+  pricingStartingPrice   Float?
+  pricingBillingFrequency String?
+  pricingPriceStr        String?
+  hasApi                 Boolean      @default(false)
+  openSource             Boolean      @default(false)
+  agentic                Boolean      @default(false)
+  mcp                    Boolean      @default(false)
+  local                  Boolean      @default(false)
+  noSignup               Boolean      @default(false)
+  platforms              Json         @default(dbgenerated("'{}'"))
+  rating                 Float?
+  ratingCount            Int          @default(0)
+  ratingScore            Float        @default(0)
+  popularity             Float        @default(0)
+  featured               Boolean      @default(false)
+  sota                   Boolean      @default(false)
+  releaseVersion         String?
+  versionReleasedAt      DateTime?
+  launchDate             DateTime?
+  country                String?
+  availability           String?
+  language               String?
+  deal                   Json?
+  sourceUpdatedAt        DateTime?
+  detailFetchedAt        DateTime?
+  sourcePayload          Json?
+  searchText             String       @default("")
+  sourceRank             Int?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+  submitterId            String?
+  submitter              User?        @relation(fields: [submitterId], references: [id], onDelete: Cascade)
+  votes                  ToolVote[]
+  saves                  ToolSave[]
+  features               ToolFeatureLink[]
 
+  @@unique([source, sourceId])
   @@index([status, createdAt, id])
   @@index([status, voteCount, createdAt, id])
+  @@index([status, category])
+  @@index([status, taskSlug])
+  @@index([status, ratingScore])
+  @@index([status, popularity])
+  @@index([status, source])
   @@index([submitterId])
+}
+
+model ToolFeature {
+  id             Int               @id @default(autoincrement())
+  slug           String            @unique
+  name           String
+  source         String            @default("taaft")
+  sourceId       Int?              @unique
+  toolsCount     Int               @default(0)
+  modelsCount    Int               @default(0)
+  canonicalUrl   String?
+  url            String?
+  sortOrder      Int               @default(0)
+  sourceOffset   Int               @default(0)
+  sourceComplete Boolean           @default(false)
+  lastSyncedAt   DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  tools          ToolFeatureLink[]
+
+  @@index([sortOrder])
+}
+
+model ToolFeatureLink {
+  toolId    String
+  featureId Int
+  tool      Tool        @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  feature   ToolFeature @relation(fields: [featureId], references: [id], onDelete: Cascade)
+
+  @@id([toolId, featureId])
+  @@index([featureId, toolId])
+}
+
+model ToolSave {
+  toolId    String
+  userId    String
+  createdAt DateTime @default(now())
+  tool      Tool     @relation(fields: [toolId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([toolId, userId])
+  @@index([userId])
+}
+
+model ToolSyncRun {
+  id             String    @id @default(cuid())
+  source         String    @default("taaft")
+  status         String    @default("running")
+  trigger        String    @default("cli")
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  requests       Int       @default(0)
+  featuresSynced Int       @default(0)
+  toolsSeen      Int       @default(0)
+  toolsCreated   Int       @default(0)
+  toolsUpdated   Int       @default(0)
+  toolsUnchanged Int       @default(0)
+  errors         Int       @default(0)
+  quotaMinute    Json?
+  quotaDay       Json?
+  cursor         Json?
+  message        String?
+  error          String?
+
+  @@index([source, startedAt])
+}
+
+/// Public AI records that are not tools: models, companies, hardware, skills, news and rankings.
+/// Every row is owned by one ingestion source and can be rebuilt from it at any time.
+model AiEntry {
+  id          String    @id @default(cuid())
+  kind        String
+  slug        String
+  name        String
+  tagline     String    @default("")
+  description String    @default("")
+  url         String    @default("")
+  category    String    @default("")
+  company     String    @default("")
+  rank        Float     @default(0)
+  data        Json      @default(dbgenerated("'{}'"))
+  searchText  String    @default("")
+  contentHash String    @default("")
+  publishedAt DateTime?
+  source      String
+  sourceUrl   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([kind, slug])
+  @@index([kind, rank])
+  @@index([kind, publishedAt])
+  @@index([kind, category])
+  @@index([kind, company])
+  @@index([source, kind])
 }
 
 model ToolVote {

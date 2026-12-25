@@ -16,8 +16,20 @@ export type Collection = keyof typeof collections;
 export const paths = Object.keys(collections) as Collection[];
 export function isCollection(path: string): path is Collection { return Object.hasOwn(collections, path); }
 
+const builderToolCategories = new Set([
+  "agents", "agent", "assistant", "codeassist", "code-review", "ai-ide", "ide", "ide_plugin", "cli",
+  "appbuilder", "app_builder", "api", "mcp", "automation", "ai-search", "fine-tuning", "integrations",
+  "qa-automation", "sql", "spreadsheets", "text-generation", "other",
+]);
+const builderToolFeatures = new Set([
+  "agents", "assistant", "codeassist", "code-review", "ai-ide", "cli", "appbuilder", "api", "mcp",
+  "automation", "ai-search", "fine-tuning", "integrations", "qa-automation", "sql", "text-generation",
+]);
+
 export function entries(path: Collection, projects: Project[], tools: ToolSummary[], makers: Maker[]): { name: string; text: string; href: string; project?: Project }[] {
-  if (path === "/tools/ai") return tools.filter(tool => tool.category === "agent" || tool.tags?.includes("multiple_models")
+  if (path === "/tools/ai") return tools.filter(tool => builderToolCategories.has(tool.category)
+    || tool.features?.some((feature) => builderToolFeatures.has(feature.slug))
+    || tool.tags?.includes("multiple_models")
     || /\b(ai|llm|gpt|copilot)\b|هوش مصنوعی/i.test(tool.name + " " + tool.tagline))
     .map(tool => ({ name: tool.name, text: tool.tagline, href: "/tools/" + encodeURIComponent(tool.slug) }));
   if (path === "/builders/frontend") return makers.filter(maker =>

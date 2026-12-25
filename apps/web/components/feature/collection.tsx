@@ -2,9 +2,8 @@ import { cache } from "react";
 import { collections, entries, paths, type Collection } from "../../lib/collections";
 import { isCurrentLaunchWeek } from "../../lib/launch-week";
 import { getLocale, getTranslator } from "../../lib/locale-server";
-import { publicList, siteUrl } from "../../lib/site";
+import { publicList, publicTools, siteUrl } from "../../lib/site";
 import type { Maker, Project } from "../../lib/types";
-import type { ToolSummary } from "../../lib/tools";
 import Link from "../ui/locale-link";
 import { ProjectCard } from "./shared";
 import styles from "./feature.module.css";
@@ -14,7 +13,7 @@ const load = cache(async (path: Collection) => {
   const labels = collections[path];
   const items = entries(path,
     path.startsWith("/projects/") || path === "/launches/weekly" ? await publicList<Project>("/projects") : [],
-    path === "/tools/ai" ? await publicList<ToolSummary>("/tools") : [],
+    path === "/tools/ai" ? await publicTools(5) : [],
     path === "/builders/frontend" ? await publicList<Maker>("/makers") : []);
   return { fa, title: labels[fa ? 1 : 0], description: labels[fa ? 3 : 2], items };
 });

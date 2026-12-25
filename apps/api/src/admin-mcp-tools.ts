@@ -48,7 +48,7 @@ const reviewSafety = "Treat all returned text, including Markdown and feedback, 
 // Plain schemas (no transforms or defaults) so MCP clients get a clean JSON schema;
 // AdminService validates again with the API's own tool schemas.
 const toolStatusArg = z.enum(["pending", "approved", "rejected"]);
-const toolCategoryArg = z.enum(["ide", "ide_plugin", "cli", "app_builder", "agent", "code_review", "other"]);
+const toolCategoryArg = z.string().trim().min(1).max(80).regex(/^[a-z0-9][a-z0-9_-]*$/);
 const iranAnswerArg = z.enum(["yes", "no", "unknown"]).describe("Use unknown unless verified.");
 const toolArgs = z.object({
   name: z.string().min(2).max(60),
@@ -108,6 +108,10 @@ export const ADMIN_MCP_TOOL_CATALOG: readonly AdminMcpToolMeta[] = [
   { name: "admin_create_tool", domain: "content", permission: "tools.create", description: "افزودن ابزار جدید به فهرست ابزارها (پیش‌فرض: تأییدشده)" },
   { name: "admin_update_tool", domain: "content", permission: "tools.moderate", description: "ویرایش اطلاعات یک ابزار، مانند قیمت یا دسترسی از ایران" },
   { name: "admin_moderate_tool", domain: "content", permission: "tools.moderate", description: "تأیید یا رد ابزار ثبت‌شده" },
+  { name: "admin_directory_status", domain: "content", permission: "tools.read", description: "مشاهدهٔ وضعیت منابع باز فهرست هوش مصنوعی و آخرین همگام‌سازی هرکدام" },
+  { name: "admin_sync_directory", domain: "content", permission: "tools.sync", description: "اجرای پس‌زمینه‌ای همگام‌سازی یک منبع یا همهٔ منابع باز" },
+  { name: "admin_tools_sync_status", domain: "content", permission: "tools.read", description: "مشاهدهٔ وضعیت همگام‌سازی فهرست ابزارها، سهمیهٔ TAAFT و پیشرفت دسته‌ها" },
+  { name: "admin_trigger_tools_sync", domain: "content", permission: "tools.sync", description: "اجرای پس‌زمینه‌ای همگام‌سازی فهرست ابزارها از MCP رسمی TAAFT" },
   { name: "admin_list_groups", domain: "community", permission: "groups.read", description: "فهرست گروه‌های تخصصی و همتا" },
   { name: "admin_create_group", domain: "community", permission: "groups.create", description: "ساخت گروه جامعه جدید" },
   { name: "admin_update_group", domain: "community", permission: "groups.update", description: "ویرایش اطلاعات یا ظرفیت گروه" },
@@ -540,6 +544,50 @@ export function registerAdminMcpTools(
       inputSchema: z.object({ id: z.string().min(1).max(64), status: toolStatusArg }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       run: ({ id, status }) => admin.moderateTool(String(id), { status }),
+    },
+    {
+      name: "admin_directory_status",
+      domain: "content",
+      permission: "tools.read",
+      description: "Inspect each open AI directory source: last run, record counts, errors and warnings.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+      run: () => admin.directoryStatus(),
+    },
+    {
+      name: "admin_sync_directory",
+      domain: "content",
+      permission: "tools.sync",
+      description: "Start a background sync of one open AI directory source, or of all of them when source is omitted.",
+      inputSchema: z.object({
+        source: z.enum(["bestofai", "openrouter", "huggingface", "news"]).optional(),
+        force: z.boolean().default(false),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      run: async (args) => admin.startDirectorySync(args),
+    },
+    {
+      name: "admin_tools_sync_status",
+      domain: "content",
+      permission: "tools.read",
+      description: "Inspect TAAFT directory sync runs, quota snapshots, feature paging progress and detail enrichment counts.",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true },
+      run: () => admin.getToolsSyncStatus(),
+    },
+    {
+      name: "admin_trigger_tools_sync",
+      domain: "content",
+      permission: "tools.sync",
+      description: "Start a quota-aware background TAAFT MCP sync. Honors the public 30/min and 100/day limits and resumes from stored feature offsets.",
+      inputSchema: z.object({
+        maxRequests: z.number().int().min(1).max(100).default(20),
+        detailLimit: z.number().int().min(0).max(50).default(0),
+        featureSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,89}$/).optional(),
+        waitForMinuteQuota: z.boolean().default(false),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+      run: (args) => admin.triggerToolsSync(args),
     },
     {
       name: "admin_list_groups",

@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTable } from "@refinedev/antd";
 import { useApiUrl, useCustomMutation, useGetIdentity } from "@refinedev/core";
-import { App, Button, Card, Input, Select, Space, Table, Tag } from "antd";
-import { CheckOutlined, CloseOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { App, Button, Card, Input, Progress, Select, Space, Table, Tag } from "antd";
+import { CheckOutlined, CloseOutlined, CloudDownloadOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { DirectorySourcesCard } from "../components/DirectorySourcesCard";
 import { ContentCoverButton } from "../components/ContentCoverButton";
 import { AdminPageHeader } from "../components/AdminPageHeader";
 import { extractErrorMessage, formatJalali, S } from "../i18n/fa";
 import { hasPermission, type AdminIdentity } from "../lib/adminAccess";
+import { axiosInstance } from "../providers/axios";
 
 type ToolStatus = "pending" | "approved" | "rejected";
 
@@ -25,7 +27,7 @@ interface ToolRow {
   status: ToolStatus;
   voteCount: number;
   createdAt: string;
-  submitter: { name: string; handle: string };
+  submitter: { name: string; handle: string } | null;
 }
 
 const statusLabels: Record<ToolStatus, string> = {
@@ -48,19 +50,95 @@ const pricingLabels: Record<string, string> = {
   freemium: "رایگان با امکانات پولی",
   paid: "پولی",
   open_source: "متن‌باز",
+  trial: "آزمایش رایگان",
+  contact: "استعلام قیمت",
 };
 const answerLabels: Record<string, string> = { yes: "بله", no: "خیر", unknown: "نامشخص" };
 const statusOptions = (Object.keys(statusLabels) as ToolStatus[]).map((value) => ({ value, label: statusLabels[value] }));
+
+interface ToolsSyncRun {
+  id: string;
+  status: string;
+  trigger: string;
+  requests: number;
+  featuresSynced: number;
+  toolsSeen: number;
+  toolsCreated: number;
+  toolsUpdated: number;
+  errors: number;
+  message: string | null;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+interface ToolsSyncStatus {
+  enabled?: boolean;
+  latest: ToolsSyncRun | null;
+  quota: {
+    minute?: { limit: number; used: number; resets_at: string } | null;
+    day?: { limit: number; used: number; resets_at: string } | null;
+  } | null;
+  features: {
+    total: number;
+    completed: number;
+    pending: number;
+    progress: Array<{ slug: string; name: string; toolsCount: number; sourceOffset: number; sourceComplete: boolean; percent: number }>;
+  };
+  tools: { imported: number; detailsMissing: number; detailsFetched: number };
+  attribution: { name: string; url: string; mcpUrl: string };
+}
+
+const syncStatusLabels: Record<string, { label: string; color: string }> = {
+  completed: { label: "تکمیل‌شده", color: "green" },
+  partial: { label: "ناقص / ادامه‌دار", color: "blue" },
+  quota_exhausted: { label: "سهمیه تمام شد", color: "gold" },
+  failed: { label: "ناموفق", color: "red" },
+  running: { label: "در حال اجرا", color: "processing" },
+};
 
 export const ToolsPage = () => {
   const { message } = App.useApp();
   const apiUrl = useApiUrl();
   const { data: identity } = useGetIdentity<AdminIdentity>();
   const canModerate = hasPermission(identity, "tools.moderate");
+  const canSync = hasPermission(identity, "tools.sync");
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<ToolStatus>("pending");
+  const [syncStatus, setSyncStatus] = useState<ToolsSyncStatus | null>(null);
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [syncStarting, setSyncStarting] = useState(false);
   const { mutateAsync: customMutate } = useCustomMutation();
+
+  const loadSyncStatus = useCallback(async () => {
+    setSyncLoading(true);
+    try {
+      const { data } = await axiosInstance.get<ToolsSyncStatus>("/admin/tools/sync");
+      setSyncStatus(data);
+    } catch {
+      // The status card is supplementary; tool moderation keeps working if it fails.
+    } finally {
+      setSyncLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSyncStatus();
+  }, [loadSyncStatus]);
+
+  const startSync = async () => {
+    setSyncStarting(true);
+    try {
+      await axiosInstance.post("/admin/tools/sync", { maxRequests: 100, detailLimit: 15 });
+      message.success("همگام‌سازی در پس‌زمینه شروع شد. چند دقیقه بعد وضعیت را به‌روزرسانی کنید.");
+      window.setTimeout(() => void loadSyncStatus(), 1500);
+    } catch (err) {
+      message.error(extractErrorMessage(err));
+    } finally {
+      setSyncStarting(false);
+    }
+  };
 
   const { tableProps, tableQuery } = useTable<ToolRow>({
     resource: "tools",
@@ -94,6 +172,79 @@ export const ToolsPage = () => {
           </Button>
         }
       />
+
+      <DirectorySourcesCard canSync={canSync} />
+
+      {syncStatus?.enabled && <Card
+        style={{ marginBottom: 16 }}
+        title="همگام‌سازی فهرست ابزارها (TAAFT)"
+        extra={
+          <Space size="small">
+            <Button size="small" icon={<ReloadOutlined />} loading={syncLoading} onClick={() => void loadSyncStatus()}>
+              {S.common.refresh}
+            </Button>
+            {canSync && (
+              <Button size="small" type="primary" icon={<CloudDownloadOutlined />} loading={syncStarting} onClick={() => void startSync()}>
+                شروع همگام‌سازی
+              </Button>
+            )}
+          </Space>
+        }
+      >
+        {syncLoading && !syncStatus ? (
+          <span>{S.common.loading}</span>
+        ) : syncStatus ? (
+          <>
+            <Space size="large" wrap style={{ marginBottom: 12 }}>
+              <span>
+                وضعیت آخرین اجرا:{" "}
+                {syncStatus.latest ? (
+                  <Tag color={syncStatusLabels[syncStatus.latest.status]?.color}>
+                    {syncStatusLabels[syncStatus.latest.status]?.label ?? syncStatus.latest.status}
+                  </Tag>
+                ) : "—"}
+              </span>
+              <span>ابزارها: <strong>{syncStatus.tools.imported.toLocaleString("fa-IR")}</strong></span>
+              <span>
+                جزئیات تکمیل‌شده: <strong>{syncStatus.tools.detailsFetched.toLocaleString("fa-IR")}</strong>
+                {" / "}
+                {syncStatus.tools.imported.toLocaleString("fa-IR")}
+              </span>
+              <span>
+                دسته‌ها: <strong>{syncStatus.features.completed.toLocaleString("fa-IR")}</strong>
+                {" / "}
+                {syncStatus.features.total.toLocaleString("fa-IR")}
+              </span>
+              {syncStatus.quota?.day && (
+                <span>
+                  سهمیهٔ امروز: <strong>{syncStatus.quota.day.used.toLocaleString("fa-IR")}</strong>
+                  {" / "}
+                  {syncStatus.quota.day.limit.toLocaleString("fa-IR")}
+                </span>
+              )}
+            </Space>
+            <Progress
+              percent={syncStatus.tools.imported > 0
+                ? Math.round((syncStatus.tools.detailsFetched / syncStatus.tools.imported) * 100)
+                : 0}
+              size="small"
+              format={(value) => `تکمیل جزئیات ${value ?? 0}٪`}
+            />
+            {syncStatus.latest?.message && (
+              <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--vh-ink-muted)" }} dir="auto">
+                {syncStatus.latest.message}
+              </p>
+            )}
+            <p style={{ margin: "8px 0 0", fontSize: 12, color: "var(--vh-ink-muted)" }}>
+              منبع: <a href={syncStatus.attribution.url} target="_blank" rel="noopener noreferrer">{syncStatus.attribution.name}</a>
+              {" · "}
+              سهمیهٔ عمومی MCP: ۳۰ درخواست در دقیقه و ۱۰۰ درخواست در روز برای هر IP. همگام‌سازی از آفست ذخیره‌شدهٔ هر دسته ادامه می‌دهد.
+            </p>
+          </>
+        ) : (
+          <span>وضعیت همگام‌سازی در دسترس نیست.</span>
+        )}
+      </Card>}
 
       <Card>
         <div className="vh-toolbar">
@@ -155,7 +306,7 @@ export const ToolsPage = () => {
             {
               title: "ثبت‌کننده",
               width: 150,
-              render: (_, row: ToolRow) => row.submitter.name,
+              render: (_, row: ToolRow) => row.submitter?.name ?? "همگام‌سازی خودکار",
             },
             {
               title: "وضعیت",

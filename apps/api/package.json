@@ -12,6 +12,14 @@
     "pretest": "prisma generate --schema prisma/schema.prisma",
     "test": "tsx --test test/*.test.ts",
     "seed:community": "tsx seed-community.ts",
+    "directory:sync": "tsx src/tools-sync-cli.ts directory",
+    "directory:status": "tsx src/tools-sync-cli.ts directory-status",
+    "directory:hide-taaft": "tsx src/tools-sync-cli.ts hide-source taaft",
+    "directory:show-taaft": "tsx src/tools-sync-cli.ts show-source taaft",
+    "tools:sync": "tsx src/tools-sync-cli.ts sync",
+    "tools:sync:status": "tsx src/tools-sync-cli.ts status",
+    "tools:snapshot:import": "tsx src/tools-sync-cli.ts import-snapshot",
+    "tools:snapshot:export": "tsx src/tools-sync-cli.ts export-snapshot",
     "deployments:worker": "tsx src/deployments/worker.ts"
   },
   "dependencies": {

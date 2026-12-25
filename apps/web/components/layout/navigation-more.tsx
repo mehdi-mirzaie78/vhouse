@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Compass, LayoutDashboard, MessageCircle, MoreHorizontal, Plug, Rocket, Search, Users, Wrench, X, Bookmark, Bell, Mail, Plus, UserRound } from "lucide-react";
+import { BookOpen, Compass, LayoutDashboard, MessageCircle, MoreHorizontal, Plug, Rocket, Search, Sparkles, Users, Wrench, X, Bookmark, Bell, Mail, Plus, UserRound } from "lucide-react";
 import Link from "../ui/locale-link";
 import { useTranslator } from "../ui/locale-provider";
 import { ThemeSwitcher } from "./theme-switcher";
@@ -12,6 +12,7 @@ export const navigationGroups = [
     { href: "/explore", label: "Explore", icon: Compass },
     { href: "/builders", label: "Builders", icon: Users },
     { href: "/tools", label: "Tools", icon: Wrench },
+    { href: "/tools/advisor", label: "AI tool advisor", icon: Sparkles },
     { href: "/blog", label: "Blog", icon: BookOpen },
     { href: "/setups", label: "Setups", icon: LayoutDashboard },
     { href: "/podcast", label: "Podcast", icon: BookOpen },

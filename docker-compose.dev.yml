@@ -11,6 +11,8 @@ services:
       API_ORIGIN: http://vhouse-api:4000
       NEXT_TELEMETRY_DISABLED: "1"
       WATCHPACK_POLLING: "true"
+      # Next.js restarts its dev server near this heap limit instead of filling the host's RAM.
+      NODE_OPTIONS: ${WEB_NODE_OPTIONS:---max-old-space-size=3072}
     ports:
       - "127.0.0.1:${WEB_PORT:-3100}:3000"
     volumes:

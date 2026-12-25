@@ -29,6 +29,8 @@ import { limitWrites } from "./write-limits";
 import { AdminController, AdminService } from "./admin";
 import { RbacService } from "./rbac";
 import { IntegrationsController, IntegrationsService } from "./integrations";
+import { ToolsSyncScheduler } from "./tools-sync-scheduler";
+import { AiDirectoryController } from "./directory/controller";
 
 @Controller()
 class HealthController {
@@ -48,9 +50,9 @@ class HealthController {
 @Module({
   controllers: [
     BlogDraftsController, BlogImageReadController, BlogImageUploadController,
-    DeploymentsController, AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, ToolsController, CatalogController, HealthController,
+    DeploymentsController, AdminController, ContentCoverController, IntegrationsController, McpController, HubController, AuthController, SocialAuthController, DashboardController, ProjectsController, MakersController, PostsController, SetupsController, AiDirectoryController, ToolsController, CatalogController, HealthController,
   ],
-  providers: [DeploymentRequests, DeploymentsService, DeploymentConnections, HostingHttp, HostingAdapters, RailwayAdapter, CloudflareAdapter, Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService],
+  providers: [DeploymentRequests, DeploymentsService, DeploymentConnections, HostingHttp, HostingAdapters, RailwayAdapter, CloudflareAdapter, Auth, Database, AiCatalog, AgentOAuth, AgentActions, AgentApiKeys, RbacService, AdminService, IntegrationsService, ToolsSyncScheduler],
 })
 class AppModule {}
 

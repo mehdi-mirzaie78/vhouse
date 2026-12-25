@@ -28,6 +28,9 @@ import { formatProject, projectInclude } from "./projects";
 import { PERMISSION_CATALOG, RbacService, normalizePermissions, type UserAccess } from "./rbac";
 import { setupInput } from "./setups";
 import { createTool, findDuplicateTool, toolCategory, toolPatchInput, toolStatus } from "./tools";
+import { directorySources } from "./directory/sources";
+import { directorySourceStatus, syncDirectorySource } from "./directory/sync";
+import { getToolsSyncStatus, runToolsSync, taaftSyncEnabled } from "./tools-sync";
 import { queuePublishedArticle, queuePublishedTool } from "./integrations";
 import { tehranDay } from "./time";
 import { availability, category, postKind, read, registration, stage } from "./validation";
@@ -125,6 +128,18 @@ const adminSetupPatchSchema = setupInput
 
 const adminToolPatchSchema = z.object({
   status: toolStatus,
+});
+
+const adminToolSyncSchema = z.object({
+  maxRequests: z.coerce.number().int().min(1).max(100).default(20),
+  detailLimit: z.coerce.number().int().min(0).max(50).default(0),
+  featureSlug: z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,89}$/).optional(),
+  waitForMinuteQuota: z.boolean().default(false),
+});
+
+const adminDirectorySyncSchema = z.object({
+  source: z.enum(directorySources.map((source) => source.id) as [string, ...string[]]).optional(),
+  force: z.boolean().default(false),
 });
 
 const adminToolCreateStatus = z.object({ status: toolStatus.default("approved") });
@@ -518,6 +533,18 @@ export class AdminService {
         });
       }
       await tx.toolVote.deleteMany({ where: { userId: id } });
+
+      const toolSaves = await tx.toolSave.findMany({
+        where: { userId: id },
+        select: { toolId: true },
+      });
+      for (const save of toolSaves) {
+        await tx.tool.updateMany({
+          where: { id: save.toolId, saveCount: { gt: 0 } },
+          data: { saveCount: { decrement: 1 } },
+        });
+      }
+      await tx.toolSave.deleteMany({ where: { userId: id } });
       await tx.user.delete({ where: { id } });
     });
 
@@ -1029,20 +1056,31 @@ export class AdminService {
               { name: { contains: search } },
               { tagline: { contains: search } },
               { slug: { contains: search } },
+              { description: { contains: search } },
+              { company: { contains: search } },
+              { sourceSlug: { contains: search } },
+              { task: { contains: search } },
             ],
           }
         : {}),
       ...(query.category ? { category: read(toolCategory, query.category) } : {}),
     };
 
-    const allowedSort = new Set(["createdAt", "voteCount", "name"]);
+    const allowedSort = new Set(["createdAt", "voteCount", "name", "ratingScore", "popularity", "viewCount", "saveCount"]);
     const orderField = sortBy && allowedSort.has(sortBy) ? sortBy : "createdAt";
 
     const [total, rows] = await Promise.all([
       this.db.tool.count({ where }),
       this.db.tool.findMany({
         where,
-        include: { submitter: { select: makerSelect }, cover: { select: { id: true } } },
+        include: {
+          submitter: { select: makerSelect },
+          cover: { select: { id: true } },
+          features: {
+            include: { feature: { select: { slug: true, name: true } } },
+            orderBy: [{ feature: { sortOrder: "asc" } }, { featureId: "asc" }],
+          },
+        },
         orderBy: { [orderField]: sortOrder },
         skip: (page - 1) * limit,
         take: limit,
@@ -1055,10 +1093,68 @@ export class AdminService {
   async getTool(id: string) {
     const tool = await this.db.tool.findUnique({
       where: { id },
-      include: { submitter: { select: makerSelect } },
+      include: {
+        submitter: { select: makerSelect },
+        cover: { select: { id: true } },
+        features: {
+          include: { feature: { select: { slug: true, name: true } } },
+          orderBy: [{ feature: { sortOrder: "asc" } }, { featureId: "asc" }],
+        },
+      },
     });
     if (!tool) throw new NotFoundException("ابزار مورد نظر پیدا نشد.");
     return tool;
+  }
+
+  async getToolsSyncStatus() {
+    return { ...await getToolsSyncStatus(this.db), enabled: taaftSyncEnabled() };
+  }
+
+  async directoryStatus() {
+    return { sources: await directorySourceStatus(this.db) };
+  }
+
+  startDirectorySync(rawInput: unknown) {
+    const { source, force } = read(adminDirectorySyncSchema, rawInput ?? {});
+    const ids = source ? [source] : directorySources.map((item) => item.id);
+    // Results, including failures, are stored per run and shown in the status table.
+    void (async () => {
+      for (const id of ids) await syncDirectorySource(this.db, id, { trigger: "admin", force });
+    })().catch((error) => console.error("Directory sync failed:", error instanceof Error ? error.message : error));
+    return { started: ids };
+  }
+
+  async triggerToolsSync(rawInput: unknown) {
+    const options = read(adminToolSyncSchema, rawInput ?? {});
+    if (!taaftSyncEnabled()) throw new ConflictException("منبع TAAFT خاموش است. برای روشن‌کردنش TAAFT_SYNC_ENABLED را تنظیم کنید.");
+    const running = await this.db.toolSyncRun.findFirst({
+      where: { source: "taaft", status: "running", startedAt: { gte: new Date(Date.now() - 15 * 60_000) } },
+      select: { id: true },
+    });
+    if (running) {
+      throw new ConflictException("یک همگام‌سازی ابزارها هم‌اکنون در حال اجراست.");
+    }
+    void runToolsSync(this.db, {
+      trigger: "admin",
+      maxRequests: options.maxRequests,
+      detailLimit: options.detailLimit,
+      featureSlug: options.featureSlug,
+      waitForMinuteQuota: options.waitForMinuteQuota,
+    }).catch((error) => {
+      console.error("Admin tools sync failed:", error instanceof Error ? error.message : error);
+    });
+    return { started: true, options };
+  }
+
+  async runToolsSyncNow(rawInput: unknown, trigger = "admin") {
+    const options = read(adminToolSyncSchema, rawInput ?? {});
+    return runToolsSync(this.db, {
+      trigger,
+      maxRequests: options.maxRequests,
+      detailLimit: options.detailLimit,
+      featureSlug: options.featureSlug,
+      waitForMinuteQuota: options.waitForMinuteQuota,
+    });
   }
 
   // Admin-created tools skip the review queue unless a status is given.
@@ -1911,6 +2007,32 @@ export class AdminController {
   async tools(@Query() query: Record<string, string | undefined>, @Req() req: Request) {
     await this.rbac.requireAdmin(req, "tools.read");
     return this.admin.listTools(query);
+  }
+
+  @Get("tools/sync")
+  async toolsSyncStatus(@Req() req: Request) {
+    await this.rbac.requireAnyPermission(req, ["tools.read", "tools.sync"]);
+    return this.admin.getToolsSyncStatus();
+  }
+
+  @Post("tools/sync")
+  @HttpCode(202)
+  async triggerToolsSync(@Body() body: unknown, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "tools.sync");
+    return this.admin.triggerToolsSync(body);
+  }
+
+  @Get("directory")
+  async directory(@Req() req: Request) {
+    await this.rbac.requireAnyPermission(req, ["tools.read", "tools.sync"]);
+    return this.admin.directoryStatus();
+  }
+
+  @Post("directory/sync")
+  @HttpCode(202)
+  async syncDirectory(@Body() body: unknown, @Req() req: Request) {
+    await this.rbac.requireAdmin(req, "tools.sync");
+    return this.admin.startDirectorySync(body);
   }
 
   @Get("tools/:id")

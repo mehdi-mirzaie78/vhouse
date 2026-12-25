@@ -62,6 +62,7 @@ The browser suite uses a separate SQLite database and separate ports. See [verif
 - [Product plan](docs/PRODUCT-PLAN.md)
 - [Design system](docs/DESIGN-SYSTEM.md)
 - [Engineering](docs/ENGINEERING.md)
+- [AI tools directory](docs/TOOLS-DIRECTORY.md)
 - [Original Persian copy](docs/COPY.md)
 - [Verification](docs/VERIFICATION.md)
 - [Member deployments: Railway and Cloudflare](docs/MEMBER-DEPLOYMENTS.md)

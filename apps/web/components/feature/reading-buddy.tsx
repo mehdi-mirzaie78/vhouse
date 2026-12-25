@@ -6,6 +6,8 @@ import { Coffee, Flame, Minus, X } from "lucide-react";
 import { useTranslator } from "../ui/locale-provider";
 import { Mug, Lighter, CigaretteStick, Orbit } from "./reading-buddy/gear";
 import { Smoke } from "./reading-buddy/smoke";
+import { season } from "../../lib/season";
+import { BuddyHat } from "../season/christmas";
 import styles from "./reading-buddy.module.css";
 
 type Mood = "idle" | "coffee" | "sip" | "cigarette" | "lighting" | "lit" | "rest";
@@ -128,6 +130,7 @@ export function ReadingBuddy() {
             <g className={styles.eyes} stroke="#bafbd5" strokeWidth="4" fill="none" strokeLinecap="round"><path d="m45 56 4 3-3 4m20-8 4 3-3 4" /></g>
             <path d="m52 77 5 7 7-11" stroke="#38482c" strokeWidth="3" fill="none" />
             <circle cx="73" cy="75" r="2" fill="#ad8ef5" />
+            {season && <BuddyHat />}
             {coffee && <g className={styles.cup}>
               <g transform="translate(53 67)"><Mug /></g>
               <path className={styles.steam} d="M61 65q-5-5 0-11m9 10q5-5 0-11" fill="none" stroke="#b1bdb7" strokeWidth="2" strokeLinecap="round" />
